@@ -1,0 +1,20 @@
+{
+  "name": "signal-demo-repo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "shop-api: a small TypeScript service used as the Signal benchmark",
+  "scripts": {
+    "start": "node tools/signal/server.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "gold:test": "vitest run --config vitest.gold.config.ts",
+    "reset:flakes": "node scripts/reset-flakes.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

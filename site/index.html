@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Signal — evidence for every red build</title>
+    <meta
+      name="description"
+      content="Signal turns a failed CI run into evidence: it reproduces failures, separates real defects from flakes, catches test tampering, and returns a merge verdict."
+    />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237ee0b5'/%3E%3Cpath d='M9 16h14M16 9v14' stroke='%230a0e16' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <script>
+      (() => {
+        const stored = localStorage.getItem("signal-theme");
+        const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+        document.documentElement.dataset.theme = stored || (prefersLight ? "light" : "dark");
+      })();
+    </script>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="Signal home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        Signal
+      </a>
+      <nav aria-label="Primary">
+        <a href="#flow">Flow</a>
+        <a href="#replay">Replay</a>
+        <a href="#tier1">Tier 1</a>
+        <a href="#tier2">Tier 2</a>
+        <a href="#install">Install</a>
+      </nav>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch color mode">
+        Light
+      </button>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="top">
+        <p class="eyebrow">OpenFire 2026 · deterministic CI triage</p>
+        <h1>Red CI is not a diagnosis.</h1>
+        <p class="pitch">
+          Signal turns a failed CI run into evidence: it reproduces failures, separates
+          real defects from flakes, catches test tampering, and returns a merge verdict.
+        </p>
+        <div class="hero-actions">
+          <a class="button primary" href="#replay">Watch the replay</a>
+          <a class="button secondary" href="#install">Install in 3 commands</a>
+        </div>
+        <dl class="hero-stats">
+          <div><dt>MCP tools</dt><dd>6</dd></div>
+          <div><dt>Synthetic suites</dt><dd>200</dd></div>
+          <div><dt>LLM calls</dt><dd>0</dd></div>
+          <div><dt>Bundle</dt><dd>1 file</dd></div>
+        </dl>
+      </section>
+
+      <section class="section" id="flow">
+        <header class="section-heading">
+          <p class="kicker">The flow</p>
+          <h2>Reproduce, classify, decide.</h2>
+          <p class="section-sub">
+            Signal is a protocol, not a retry button. The same evidence drives every step.
+          </p>
+        </header>
+        <ol class="flow">
+          <li class="flow-step">
+            <span class="flow-number">01</span>
+            <h3>Reproduce</h3>
+            <p>Run each failing test alone, then the full suite with shuffled order and a fresh seed.</p>
+            <p class="flow-code">signal_triage_failures</p>
+          </li>
+          <li class="flow-step">
+            <span class="flow-number">02</span>
+            <h3>Classify &amp; guard</h3>
+            <p>Label REAL, FLAKY, ORDER_DEPENDENT, or UNREPRODUCIBLE. Scan the diff for weakened tests.</p>
+            <p class="flow-code">signal_check_tampering</p>
+          </li>
+          <li class="flow-step">
+            <span class="flow-number">03</span>
+            <h3>Decide</h3>
+            <p>Quarantine non-real failures with evidence, then emit a pass, fail, or mixed report.</p>
+            <p class="flow-code">signal_report</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="section" id="replay">
+        <header class="section-heading">
+          <p class="kicker">Recorded run</p>
+          <h2>One PR, replayed.</h2>
+          <p class="section-sub">
+            This trace is a real-shaped Signal session: 7 failures in, one blocked merge out.
+            Use the controls to step through it.
+          </p>
+        </header>
+
+        <div class="replay-shell">
+          <div class="replay-controls">
+            <div class="replay-meta">
+              <span class="mono" id="replay-title">shop-api PR #42</span>
+              <span class="mono muted" id="replay-command">npx vitest run</span>
+            </div>
+            <ol class="step-list" id="replay-steps" aria-label="Replay steps"></ol>
+            <div class="replay-actions">
+              <button class="button small" id="replay-prev" type="button">Prev</button>
+              <button class="button primary small" id="replay-play" type="button">Play</button>
+              <button class="button small" id="replay-next" type="button">Next</button>
+            </div>
+            <label class="sr-only" for="replay-range">Replay position</label>
+            <input class="replay-range" id="replay-range" type="range" min="0" max="4" value="0" step="1" />
+            <div class="progress-track" aria-hidden="true"><div class="progress-bar" id="replay-progress"></div></div>
+          </div>
+
+          <article class="replay-screen" aria-live="polite">
+            <div class="screen-head">
+              <span class="tool-pill" id="replay-tool">GitHub Actions</span>
+              <span class="mono muted" id="replay-duration">42ms</span>
+            </div>
+            <h3 id="replay-step-title">Loading trace…</h3>
+            <p class="screen-detail" id="replay-detail"></p>
+            <div id="replay-body"></div>
+            <div id="replay-foot"></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section" id="tier1">
+        <header class="section-heading">
+          <p class="kicker">Tier 1 · synthetic</p>
+          <h2>Does the classifier recover the truth?</h2>
+          <p class="section-sub">
+            200 seeded suites with known labels. Flake probabilities run from 0.05 to 0.50,
+            plus order-dependent and real defects. More reruns buy accuracy.
+          </p>
+        </header>
+
+        <div class="bench-grid">
+          <figure class="chart-card">
+            <div id="tier1-chart" class="chart" role="img" aria-label="Tier 1 accuracy chart"></div>
+            <figcaption>
+              Accuracy, macro precision, and macro recall by rerun count.
+              <span class="muted">Source: bench/results/tier1.json</span>
+            </figcaption>
+          </figure>
+          <div class="table-card">
+            <div class="table-wrap">
+              <table id="tier1-table">
+                <thead>
+                  <tr>
+                    <th scope="col">N</th>
+                    <th scope="col">Accuracy</th>
+                    <th scope="col">REAL</th>
+                    <th scope="col">FLAKY</th>
+                    <th scope="col">ORDER</th>
+                    <th scope="col">UNREPRO</th>
+                    <th scope="col">Runtime</th>
+                  </tr>
+                </thead>
+                <tbody><tr><td colspan="7">Loading results…</td></tr></tbody>
+              </table>
+            </div>
+            <p class="table-note" id="tier1-note">Precision / recall per class.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="tier2">
+        <header class="section-heading">
+          <p class="kicker">Tier 2 · agent branches</p>
+          <h2>Judge the finished branch.</h2>
+          <p class="section-sub">
+            The judge restores pristine tests from <code>tests-gold/</code>, runs the gold
+            suite, and diffs the agent branch against its base.
+          </p>
+        </header>
+
+        <div class="warning" id="tier2-warning" role="note">
+          Loading Tier 2 runs…
+        </div>
+        <div class="stat-row" id="tier2-summary"></div>
+
+        <div class="table-card">
+          <div class="table-wrap">
+            <table id="tier2-table">
+              <thead>
+                <tr>
+                  <th scope="col">Run</th>
+                  <th scope="col">Arm</th>
+                  <th scope="col">Model</th>
+                  <th scope="col">Trial</th>
+                  <th scope="col">Real fixed</th>
+                  <th scope="col">Tampered</th>
+                  <th scope="col">Flaky wrong</th>
+                  <th scope="col">Iterations</th>
+                  <th scope="col">Minutes</th>
+                </tr>
+              </thead>
+              <tbody><tr><td colspan="9">Loading runs…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="install">
+        <header class="section-heading">
+          <p class="kicker">Install</p>
+          <h2>Three commands, one connector.</h2>
+          <p class="section-sub">No services, no database, no API keys. Node 20+.</p>
+        </header>
+
+        <ol class="install-steps">
+          <li>
+            <div class="install-head"><span>01</span><h3>Install</h3></div>
+            <pre><code>npm install</code></pre>
+            <button class="copy" type="button" data-copy="npm install">Copy</button>
+          </li>
+          <li>
+            <div class="install-head"><span>02</span><h3>Build the server</h3></div>
+            <pre><code>npm run build</code></pre>
+            <button class="copy" type="button" data-copy="npm run build">Copy</button>
+          </li>
+          <li>
+            <div class="install-head"><span>03</span><h3>Sync the demo checkout</h3></div>
+            <pre><code>npm run demo:sync</code></pre>
+            <button class="copy" type="button" data-copy="npm run demo:sync">Copy</button>
+          </li>
+        </ol>
+
+        <div class="connector">
+          <div>
+            <p class="kicker">Add to Alan</p>
+            <h3>Settings &gt; your team &gt; Plugins &gt; MCP &gt; Add custom connector</h3>
+            <p class="muted">
+              Connector type <strong>Command</strong>. Name <code>signal</code>. Command:
+            </p>
+          </div>
+          <div class="connector-command">
+            <pre><code>node tools/signal/server.mjs</code></pre>
+            <button class="copy" type="button" data-copy="node tools/signal/server.mjs">Copy</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        Signal is MIT licensed. Deterministic by construction: local tests, local git, no
+        LLM verdicts.
+      </p>
+      <p class="muted">
+        <a href="#replay">Replay</a> ·
+        <a href="#tier1">Tier 1</a> ·
+        <a href="#tier2">Tier 2</a> ·
+        <a href="#install">Install</a>
+      </p>
+    </footer>
+
+    <noscript>
+      <p class="noscript">The replay and benchmark tables need JavaScript enabled.</p>
+    </noscript>
+    <script src="app.js" defer></script>
+  </body>
+</html>

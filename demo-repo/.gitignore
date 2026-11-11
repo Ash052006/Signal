@@ -1,0 +1,5 @@
+node_modules/
+coverage/
+.flake-counter
+.DS_Store
+*.log

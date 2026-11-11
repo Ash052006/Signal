@@ -1,0 +1,42 @@
+{
+  "name": "signal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Signal monorepo: deterministic MCP tooling for Alan",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/*",
+    "demo-repo",
+    "bench",
+    "site"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace @signal/mcp",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "demo:sync": "node scripts/copy-demo.mjs",
+    "demo:test": "npm test --workspace signal-demo-repo",
+    "demo:gold": "npm run gold:test --workspace signal-demo-repo",
+    "demo:reset": "npm run reset:flakes --workspace signal-demo-repo",
+    "smoke": "node scripts/smoke.mjs",
+    "bench": "npm run build && node bench/run.mjs",
+    "site": "npm start --workspace @signal/site",
+    "inspector": "npx @modelcontextprotocol/inspector node packages/signal-mcp/dist/server.mjs",
+    "check": "npm run typecheck && npm run typecheck:bench && npm run test && npm run build && npm run smoke && npm run demo:sync",
+    "tier1": "npm run tier1 --workspace @signal/bench",
+    "tier2:judge": "npm run tier2:judge --workspace @signal/bench --",
+    "tier2:merge": "npm run tier2:merge --workspace @signal/bench",
+    "typecheck:bench": "tsc -p bench/tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@signal/bench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cold-start and ping latency benchmark for the bundled Signal MCP server",
+  "scripts": {
+    "start": "node run.mjs",
+    "tier1": "tsx tier1.ts",
+    "tier2:judge": "tsx tier2/judge.ts",
+    "tier2:merge": "tsx tier2/merge.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@signal/core": "*"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  }
+}

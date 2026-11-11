@@ -1,0 +1,8 @@
+{
+  "name": "fixture-package",
+  "version": "1.0.0",
+  "private": true,
+  "jest": {
+    "retryTimes": 2
+  }
+}

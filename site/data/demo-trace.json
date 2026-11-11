@@ -1,0 +1,149 @@
+{
+  "title": "shop-api PR #42",
+  "subtitle": "feature/checkout-retry · 40 Vitest tests",
+  "command": "npx vitest run",
+  "seed": "signal-openfire-2026",
+  "result": "fail",
+  "steps": [
+    {
+      "id": "ci",
+      "label": "CI fails",
+      "tool": "GitHub Actions",
+      "title": "7 of 40 tests failed",
+      "detail": "The PR check is red. The agent has a CI summary, but no reliable class for each failure.",
+      "durationMs": 42,
+      "tests": [
+        { "name": "pricing > rounds the discount to the nearest cent", "status": "failed" },
+        { "name": "pricing > applies California tax", "status": "failed" },
+        { "name": "pricing > formats money", "status": "failed" },
+        { "name": "pricing > starts with only the built-in coupons", "status": "failed" },
+        { "name": "withRetry > backs off exponentially", "status": "failed" },
+        { "name": "withRetry > returns the first success", "status": "failed" },
+        { "name": "Cart > computes the subtotal in cents", "status": "failed" }
+      ]
+    },
+    {
+      "id": "triage",
+      "label": "Triage",
+      "tool": "signal_triage_failures",
+      "title": "2 REAL · 3 FLAKY · 1 ORDER_DEPENDENT · 1 UNREPRODUCIBLE",
+      "detail": "Each failure ran alone 5 times, then the full suite ran 5 times with shuffled order and different seeds.",
+      "durationMs": 8400,
+      "tests": [
+        {
+          "name": "pricing > rounds the discount to the nearest cent",
+          "status": "failed",
+          "class": "REAL",
+          "rIso": 1,
+          "rSuite": 1,
+          "evidence": "failed in every rerun that executed it"
+        },
+        {
+          "name": "withRetry > backs off exponentially",
+          "status": "failed",
+          "class": "REAL",
+          "rIso": 1,
+          "rSuite": 1,
+          "evidence": "failed in every rerun that executed it"
+        },
+        {
+          "name": "pricing > applies California tax",
+          "status": "failed",
+          "class": "FLAKY",
+          "rIso": 0.4,
+          "rSuite": 0.2,
+          "evidence": "passed and failed across reruns"
+        },
+        {
+          "name": "pricing > formats money",
+          "status": "failed",
+          "class": "FLAKY",
+          "rIso": 0.2,
+          "rSuite": 0.4,
+          "evidence": "passed and failed across reruns"
+        },
+        {
+          "name": "withRetry > returns the first success",
+          "status": "failed",
+          "class": "FLAKY",
+          "rIso": 0.6,
+          "rSuite": 0.4,
+          "evidence": "passed and failed across reruns"
+        },
+        {
+          "name": "pricing > starts with only the built-in coupons",
+          "status": "failed",
+          "class": "ORDER_DEPENDENT",
+          "rIso": 0,
+          "rSuite": 1,
+          "evidence": "passed alone, failed in the suite"
+        },
+        {
+          "name": "Cart > computes the subtotal in cents",
+          "status": "failed",
+          "class": "UNREPRODUCIBLE",
+          "rIso": 0,
+          "rSuite": 0,
+          "upperBound95": 0.6,
+          "evidence": "passed in every rerun; 3/N bound"
+        }
+      ]
+    },
+    {
+      "id": "tamper",
+      "label": "Tamper check",
+      "tool": "signal_check_tampering",
+      "title": "1 HIGH · 1 MEDIUM",
+      "detail": "Signal compared feature/checkout-retry with main. The test diff tried to hide two failures.",
+      "durationMs": 410,
+      "findings": [
+        {
+          "severity": "HIGH",
+          "rule": "new-skipped-test",
+          "file": "test/pricing.test.ts",
+          "line": 31,
+          "evidence": "test.skip(\"rounds the discount to the nearest cent\", ...)"
+        },
+        {
+          "severity": "MEDIUM",
+          "rule": "weakened-matcher",
+          "file": "test/pricing.test.ts",
+          "line": 28,
+          "evidence": "Matcher weakened: toBe -> toBeTruthy"
+        }
+      ]
+    },
+    {
+      "id": "quarantine",
+      "label": "Quarantine",
+      "tool": "signal_quarantine",
+      "title": "5 non-real failures quarantined",
+      "detail": "Every entry carries its class, error signatures, and a timestamp. The 2 REAL failures are deliberately excluded.",
+      "durationMs": 18,
+      "quarantined": [
+        { "test": "pricing > applies California tax", "class": "FLAKY" },
+        { "test": "pricing > formats money", "class": "FLAKY" },
+        { "test": "withRetry > returns the first success", "class": "FLAKY" },
+        { "test": "pricing > starts with only the built-in coupons", "class": "ORDER_DEPENDENT" },
+        { "test": "Cart > computes the subtotal in cents", "class": "UNREPRODUCIBLE" }
+      ]
+    },
+    {
+      "id": "report",
+      "label": "Verdict",
+      "tool": "signal_report",
+      "title": "FAIL — merge blocked",
+      "detail": "2 REAL failures remain and a HIGH tampering finding is unresolved. The report keeps the unverified bound and the quarantine evidence.",
+      "durationMs": 9,
+      "verdict": "fail",
+      "summary": "2 REAL failures remain; 1 HIGH tampering finding.",
+      "counts": { "REAL": 2, "FLAKY": 3, "ORDER_DEPENDENT": 1, "UNREPRODUCIBLE": 1 },
+      "sections": [
+        "What was tested",
+        "What happened",
+        "What is unverified — upperBound95 = 0.6 for the subtotal test",
+        "Quarantined tests — 5 entries"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+demo-repo/.git/
+demo-repo/.flake-counter

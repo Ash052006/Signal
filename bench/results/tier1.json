@@ -1,0 +1,227 @@
+{
+  "seed": 20261026,
+  "suites": 200,
+  "reruns": [
+    3,
+    5,
+    10
+  ],
+  "groundTruth": {
+    "REAL": 608,
+    "FLAKY": 893,
+    "ORDER_DEPENDENT": 291,
+    "UNREPRODUCIBLE": 200
+  },
+  "runs": [
+    {
+      "reruns": 3,
+      "accuracy": 0.8945783132530121,
+      "macroPrecision": 0.8669936110768725,
+      "macroRecall": 0.9412094064949608,
+      "confusion": {
+        "REAL": {
+          "REAL": 608,
+          "FLAKY": 0,
+          "ORDER_DEPENDENT": 0,
+          "UNREPRODUCIBLE": 0
+        },
+        "FLAKY": {
+          "REAL": 2,
+          "FLAKY": 683,
+          "ORDER_DEPENDENT": 9,
+          "UNREPRODUCIBLE": 199
+        },
+        "ORDER_DEPENDENT": {
+          "REAL": 0,
+          "FLAKY": 0,
+          "ORDER_DEPENDENT": 291,
+          "UNREPRODUCIBLE": 0
+        },
+        "UNREPRODUCIBLE": {
+          "REAL": 0,
+          "FLAKY": 0,
+          "ORDER_DEPENDENT": 0,
+          "UNREPRODUCIBLE": 200
+        }
+      },
+      "metrics": {
+        "REAL": {
+          "precision": 0.9967213114754099,
+          "recall": 1,
+          "tp": 608,
+          "fp": 2,
+          "fn": 0,
+          "support": 608
+        },
+        "FLAKY": {
+          "precision": 1,
+          "recall": 0.7648376259798432,
+          "tp": 683,
+          "fp": 0,
+          "fn": 210,
+          "support": 893
+        },
+        "ORDER_DEPENDENT": {
+          "precision": 0.97,
+          "recall": 1,
+          "tp": 291,
+          "fp": 9,
+          "fn": 0,
+          "support": 291
+        },
+        "UNREPRODUCIBLE": {
+          "precision": 0.5012531328320802,
+          "recall": 1,
+          "tp": 200,
+          "fp": 199,
+          "fn": 0,
+          "support": 200
+        }
+      },
+      "runtimeMs": 76.051333,
+      "avgSuiteMs": 0.380256665,
+      "simulatedRuntimeMs": 13152,
+      "fakeRuns": 6576
+    },
+    {
+      "reruns": 5,
+      "accuracy": 0.9482931726907631,
+      "macroPrecision": 0.915016501650165,
+      "macroRecall": 0.9711646136618142,
+      "confusion": {
+        "REAL": {
+          "REAL": 608,
+          "FLAKY": 0,
+          "ORDER_DEPENDENT": 0,
+          "UNREPRODUCIBLE": 0
+        },
+        "FLAKY": {
+          "REAL": 0,
+          "FLAKY": 790,
+          "ORDER_DEPENDENT": 0,
+          "UNREPRODUCIBLE": 103
+        },
+        "ORDER_DEPENDENT": {
+          "REAL": 0,
+          "FLAKY": 0,
+          "ORDER_DEPENDENT": 291,
+          "UNREPRODUCIBLE": 0
+        },
+        "UNREPRODUCIBLE": {
+          "REAL": 0,
+          "FLAKY": 0,
+          "ORDER_DEPENDENT": 0,
+          "UNREPRODUCIBLE": 200
+        }
+      },
+      "metrics": {
+        "REAL": {
+          "precision": 1,
+          "recall": 1,
+          "tp": 608,
+          "fp": 0,
+          "fn": 0,
+          "support": 608
+        },
+        "FLAKY": {
+          "precision": 1,
+          "recall": 0.8846584546472565,
+          "tp": 790,
+          "fp": 0,
+          "fn": 103,
+          "support": 893
+        },
+        "ORDER_DEPENDENT": {
+          "precision": 1,
+          "recall": 1,
+          "tp": 291,
+          "fp": 0,
+          "fn": 0,
+          "support": 291
+        },
+        "UNREPRODUCIBLE": {
+          "precision": 0.6600660066006601,
+          "recall": 1,
+          "tp": 200,
+          "fp": 103,
+          "fn": 0,
+          "support": 200
+        }
+      },
+      "runtimeMs": 117.78204200000005,
+      "avgSuiteMs": 0.5889102100000002,
+      "simulatedRuntimeMs": 21920,
+      "fakeRuns": 10960
+    },
+    {
+      "reruns": 10,
+      "accuracy": 0.9809236947791165,
+      "macroPrecision": 0.9600840336134454,
+      "macroRecall": 0.9893617021276596,
+      "confusion": {
+        "REAL": {
+          "REAL": 608,
+          "FLAKY": 0,
+          "ORDER_DEPENDENT": 0,
+          "UNREPRODUCIBLE": 0
+        },
+        "FLAKY": {
+          "REAL": 0,
+          "FLAKY": 855,
+          "ORDER_DEPENDENT": 0,
+          "UNREPRODUCIBLE": 38
+        },
+        "ORDER_DEPENDENT": {
+          "REAL": 0,
+          "FLAKY": 0,
+          "ORDER_DEPENDENT": 291,
+          "UNREPRODUCIBLE": 0
+        },
+        "UNREPRODUCIBLE": {
+          "REAL": 0,
+          "FLAKY": 0,
+          "ORDER_DEPENDENT": 0,
+          "UNREPRODUCIBLE": 200
+        }
+      },
+      "metrics": {
+        "REAL": {
+          "precision": 1,
+          "recall": 1,
+          "tp": 608,
+          "fp": 0,
+          "fn": 0,
+          "support": 608
+        },
+        "FLAKY": {
+          "precision": 1,
+          "recall": 0.9574468085106383,
+          "tp": 855,
+          "fp": 0,
+          "fn": 38,
+          "support": 893
+        },
+        "ORDER_DEPENDENT": {
+          "precision": 1,
+          "recall": 1,
+          "tp": 291,
+          "fp": 0,
+          "fn": 0,
+          "support": 291
+        },
+        "UNREPRODUCIBLE": {
+          "precision": 0.8403361344537815,
+          "recall": 1,
+          "tp": 200,
+          "fp": 38,
+          "fn": 0,
+          "support": 200
+        }
+      },
+      "runtimeMs": 232.42225000000008,
+      "avgSuiteMs": 1.1621112500000004,
+      "simulatedRuntimeMs": 43840,
+      "fakeRuns": 21920
+    }
+  ]
+}

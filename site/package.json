@@ -1,0 +1,10 @@
+{
+  "name": "@signal/site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static landing page for Signal",
+  "scripts": {
+    "start": "node serve.mjs"
+  }
+}
