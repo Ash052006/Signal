@@ -50,6 +50,7 @@ export function createNodeProcessRunner(
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let graceTimer: ReturnType<typeof setTimeout> | undefined;
+      let killTimer: ReturnType<typeof setTimeout> | undefined;
       let closeInfo: { code: number | null; signal: NodeJS.Signals | null } | undefined;
 
       const append = (current: string, chunk: string): string => {
@@ -57,11 +58,16 @@ export function createNodeProcessRunner(
         return next.length <= maxOutputChars ? next : next.slice(-maxOutputChars);
       };
 
+      const clearTimers = (): void => {
+        if (timer !== undefined) clearTimeout(timer);
+        if (graceTimer !== undefined) clearTimeout(graceTimer);
+        if (killTimer !== undefined) clearTimeout(killTimer);
+      };
+
       const finish = (code: number | null, signal: NodeJS.Signals | null): void => {
         if (settled) return;
         settled = true;
-        if (timer !== undefined) clearTimeout(timer);
-        if (graceTimer !== undefined) clearTimeout(graceTimer);
+        clearTimers();
         resolve({
           exitCode: code,
           signal,
@@ -98,7 +104,7 @@ export function createNodeProcessRunner(
         signalProcessGroup(child, "SIGTERM");
         graceTimer = setTimeout(() => {
           signalProcessGroup(child, "SIGKILL");
-          setTimeout(() => {
+          killTimer = setTimeout(() => {
             finish(closeInfo?.code ?? null, closeInfo?.signal ?? "SIGKILL");
           }, 50);
         }, 250);
@@ -107,16 +113,12 @@ export function createNodeProcessRunner(
       child.on("error", (error) => {
         if (settled) return;
         settled = true;
-        if (timer !== undefined) clearTimeout(timer);
-        if (graceTimer !== undefined) clearTimeout(graceTimer);
+        clearTimers();
         reject(new Error(`Failed to start "${input.command}": ${error.message}`));
       });
 
       child.on("close", (code, signal) => {
-        if (timedOut) {
-          closeInfo = { code, signal };
-          return;
-        }
+        closeInfo = { code, signal };
         finish(code, signal);
       });
     });

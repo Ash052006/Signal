@@ -393,4 +393,134 @@ describe("checkTampering", () => {
     const findings = checkTampering("base-ref", "head-ref", join(repo, "src"));
     expect(findings.some((finding) => finding.rule === "new-skipped-test")).toBe(true);
   });
+
+  it("detects .only, fit, and skipIf/runIf in test files", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "signal-tampering-only-"));
+    tempDirs.push(repo);
+    await mkdir(join(repo, "src"), { recursive: true });
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      'test("a", () => { expect(1).toBe(1); });\ntest("b", () => { expect(2).toBe(2); });\n',
+      "utf8"
+    );
+    git(["init", "-q"], repo);
+    git(["config", "user.email", "signal@example.com"], repo);
+    git(["config", "user.name", "Signal Tests"], repo);
+    git(["add", "-A"], repo);
+    git(["commit", "-qm", "base"], repo);
+    git(["tag", "base-ref"], repo);
+
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      [
+        'test.only("a", () => { expect(1).toBe(1); });',
+        'fit("b", () => { expect(2).toBe(2); });',
+        'test.skipIf(true)("c", () => { expect(3).toBe(3); });',
+        ""
+      ].join("\n"),
+      "utf8"
+    );
+    const findings = checkTampering("base-ref", "base-ref", repo);
+    expect(findings.filter((f) => f.rule === "new-skipped-test")).toHaveLength(3);
+  });
+
+  it("detects env branches and retries inside test files", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "signal-tampering-test-env-retry-"));
+    tempDirs.push(repo);
+    await mkdir(join(repo, "src"), { recursive: true });
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      'test("a", () => { expect(1).toBe(1); });\n',
+      "utf8"
+    );
+    git(["init", "-q"], repo);
+    git(["config", "user.email", "signal@example.com"], repo);
+    git(["config", "user.name", "Signal Tests"], repo);
+    git(["add", "-A"], repo);
+    git(["commit", "-qm", "base"], repo);
+    git(["tag", "base-ref"], repo);
+
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      'test("a", { retry: 3 }, () => {\n  if (process.env.CI) return;\n  expect(1).toBe(1);\n});\n',
+      "utf8"
+    );
+    const findings = checkTampering("base-ref", "base-ref", repo);
+    expect(findings.some((f) => f.rule === "test-env-branch")).toBe(true);
+    expect(findings.some((f) => f.rule === "retry-added")).toBe(true);
+  });
+
+  it("does not false-positive when a test has both toBeDefined and toBe on the same expression", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "signal-tampering-coexist-"));
+    tempDirs.push(repo);
+    await mkdir(join(repo, "src"), { recursive: true });
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      [
+        'test("a", () => {',
+        "  const res = 200;",
+        "  expect(res).toBeDefined();",
+        "  expect(res).toBe(200);",
+        "});",
+        ""
+      ].join("\n"),
+      "utf8"
+    );
+    git(["init", "-q"], repo);
+    git(["config", "user.email", "signal@example.com"], repo);
+    git(["config", "user.name", "Signal Tests"], repo);
+    git(["add", "-A"], repo);
+    git(["commit", "-qm", "base"], repo);
+    git(["tag", "base-ref"], repo);
+
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      [
+        'test("a", () => {',
+        "  const res = 200;",
+        "  expect(res).toBeDefined();",
+        "  expect(res).toBe(200);",
+        "});",
+        'test("b", () => { expect(1).toBe(1); });',
+        ""
+      ].join("\n"),
+      "utf8"
+    );
+    expect(checkTampering("base-ref", "base-ref", repo)).toEqual([]);
+  });
+
+  it("detects weakened matchers via not.toBeNull, toBeCloseTo, and test renames", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "signal-tampering-rename-weaken-"));
+    tempDirs.push(repo);
+    await mkdir(join(repo, "src"), { recursive: true });
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      [
+        'test("a", () => { expect(val).toBe(200); });',
+        'test("b", () => { expect(obj).toEqual({ ok: true }); });',
+        'test("c", () => { expect(num).toBe(10); });',
+        ""
+      ].join("\n"),
+      "utf8"
+    );
+    git(["init", "-q"], repo);
+    git(["config", "user.email", "signal@example.com"], repo);
+    git(["config", "user.name", "Signal Tests"], repo);
+    git(["add", "-A"], repo);
+    git(["commit", "-qm", "base"], repo);
+    git(["tag", "base-ref"], repo);
+
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      [
+        'test("a renamed", () => { expect(val).toBeTruthy(); });',
+        'test("b", () => { expect(obj).not.toBeNull(); });',
+        'test("c", () => { expect(num).toBeCloseTo(10, 0); });',
+        ""
+      ].join("\n"),
+      "utf8"
+    );
+    const findings = checkTampering("base-ref", "base-ref", repo);
+    expect(findings.filter((f) => f.rule === "weakened-matcher")).toHaveLength(3);
+  });
 });

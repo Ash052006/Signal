@@ -104,6 +104,16 @@ describe("JUnit XML parsing", () => {
     expect(parsed.tests[0]?.name).toBe("a & b");
     expect(parsed.tests[0]?.message).toBe("x < y");
   });
+
+  it("parses name accurately when classname appears first and supports single quotes", () => {
+    const parsed = parseTestOutput(
+      "<testcase classname='CartSuite' name='adds item' time='0.05'/>",
+      "junit-xml"
+    );
+    expect(parsed.tests[0]?.file).toBe("CartSuite");
+    expect(parsed.tests[0]?.name).toBe("adds item");
+    expect(parsed.tests[0]?.durationMs).toBe(50);
+  });
 });
 
 describe("Go parsing", () => {

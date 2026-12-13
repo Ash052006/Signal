@@ -84,7 +84,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
     {
       title: "Triage failing tests",
       description:
-        "Run each failing test in isolation and the shuffled suite, then classify every failure as REAL, FLAKY, ORDER_DEPENDENT, or UNREPRODUCIBLE. Appends the run to .signal/history.json.",
+        "Run each failing test in isolation and the shuffled suite, then classify every failure as REAL, FLAKY, ORDER_DEPENDENT, UNREPRODUCIBLE, or INCONCLUSIVE. Appends the run to .signal/history.json.",
       inputSchema: triageInput,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
     },

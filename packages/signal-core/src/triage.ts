@@ -25,7 +25,7 @@ const DEFAULT_RERUNS = 5;
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 const BASE_SEED = 1000;
-const TIMEOUT_GRACE_MS = 250;
+const TIMEOUT_GRACE_MS = 1_000;
 const OUTPUT_TAIL = 2_000;
 
 interface ModeStats {
@@ -150,6 +150,8 @@ async function runOnce(
 
   try {
     const runnerPromise = deps.runner(input);
+    // Prevent an unhandled rejection if the runner rejects after timeoutPromise wins.
+    runnerPromise.catch(() => {});
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(
         () => reject(new RunnerTimeoutError("timeout")),
@@ -393,8 +395,6 @@ export async function triageFailures(
         stats.signatures.push(...failureSignatures(assertion));
       } else if (isNotRunAssertion(assertion)) {
         stats.notRun += 1;
-      } else if (isNotRunAssertion(assertion)) {
-        stats.notRun += 1;
       }
     }
   }
@@ -449,8 +449,6 @@ export async function triageFailures(
       if (isFailedAssertion(assertion)) {
         stats.failures += 1;
         stats.signatures.push(...failureSignatures(assertion));
-      } else if (isNotRunAssertion(assertion)) {
-        stats.notRun += 1;
       } else if (isNotRunAssertion(assertion)) {
         stats.notRun += 1;
       }

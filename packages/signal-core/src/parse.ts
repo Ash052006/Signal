@@ -208,8 +208,9 @@ function parseJunitXml(output: string): ParsedRun {
     const attrs = match[1] ?? "";
     const body = match[2] ?? "";
     const attribute = (name: string): string | undefined => {
-      const found = new RegExp(`${name}="([^"]*)"`).exec(attrs);
-      return found?.[1] === undefined ? undefined : decodeXml(found[1]);
+      const found = new RegExp(`(?:^|\\s)${name}=(?:"([^"]*)"|'([^']*)')`).exec(attrs);
+      const raw = found?.[1] ?? found?.[2];
+      return raw === undefined ? undefined : decodeXml(raw);
     };
     const name = attribute("name") ?? "unnamed test";
     const file = attribute("file") ?? attribute("classname");

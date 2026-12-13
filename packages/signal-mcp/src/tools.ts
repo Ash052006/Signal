@@ -275,9 +275,9 @@ export function createHandlers(deps: HandlerDeps = {}) {
       }
 
       let quarantine = args.quarantine;
-      if (!quarantine && args.cwd) {
+      if (!quarantine) {
         try {
-          const stored = await readQuarantine(args.cwd);
+          const stored = await readQuarantine(args.cwd ?? process.cwd());
           if (stored.length > 0) quarantine = stored;
         } catch (error) {
           throw new ToolError(

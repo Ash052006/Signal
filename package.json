@@ -20,6 +20,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "demo:sync": "node scripts/copy-demo.mjs",
+    "demo:git": "node scripts/restore-demo-git.mjs",
     "demo:test": "npm test --workspace signal-demo-repo",
     "demo:gold": "npm run gold:test --workspace signal-demo-repo",
     "demo:reset": "npm run reset:flakes --workspace signal-demo-repo",

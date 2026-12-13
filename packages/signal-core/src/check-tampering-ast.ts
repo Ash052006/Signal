@@ -31,6 +31,7 @@ interface ExpectRecord {
   actual: string;
   matcher: string;
   matcherArg: string;
+  negated: boolean;
   line: number;
   inTry: boolean;
 }
@@ -53,13 +54,13 @@ interface RetryRecord {
 
 interface DisabledMarker {
   key: string;
-  kind: "skip" | "todo";
+  kind: "skip" | "todo" | "only";
   line: number;
   evidence: string;
 }
 
 const STRONG_MATCHERS = new Set(["toBe", "toEqual", "toStrictEqual"]);
-const WEAK_MATCHERS = new Set(["toBeTruthy", "toBeDefined"]);
+const WEAK_MATCHERS = new Set(["toBeTruthy", "toBeDefined", "toBeCloseTo"]);
 const HOOKS = new Set(["beforeAll", "beforeEach", "afterAll", "afterEach"]);
 
 function severity(rank: CheckTamperingSeverity): number {
@@ -160,13 +161,33 @@ function isDescribeCall(parts: string[]): boolean {
 }
 
 function isDisabled(parts: string[]): boolean {
-  if (parts.includes("skip") || parts.includes("todo")) return true;
+  if (
+    parts.includes("skip") ||
+    parts.includes("todo") ||
+    parts.includes("only") ||
+    parts.includes("skipIf") ||
+    parts.includes("runIf")
+  ) {
+    return true;
+  }
   const base = parts[0];
-  return base === "xit" || base === "xtest" || base === "xdescribe";
+  return (
+    base === "xit" ||
+    base === "xtest" ||
+    base === "xdescribe" ||
+    base === "fit" ||
+    base === "ftest" ||
+    base === "fdescribe"
+  );
 }
 
-function disabledKind(parts: string[]): "skip" | "todo" {
-  return parts.includes("todo") ? "todo" : "skip";
+function disabledKind(parts: string[]): "skip" | "todo" | "only" {
+  if (parts.includes("todo")) return "todo";
+  const base = parts[0];
+  if (parts.includes("only") || base === "fit" || base === "ftest" || base === "fdescribe") {
+    return "only";
+  }
+  return "skip";
 }
 
 function nameOfCall(call: ts.CallExpression, sourceFile: ts.SourceFile): string {
@@ -176,11 +197,19 @@ function nameOfCall(call: ts.CallExpression, sourceFile: ts.SourceFile): string 
     : `<anonymous at line ${lineOf(sourceFile, call)}>`;
 }
 
+function isOuterCall(node: ts.CallExpression): boolean {
+  return !(node.parent && ts.isCallExpression(node.parent) && node.parent.expression === node);
+}
+
 function suitePath(sourceFile: ts.SourceFile, node: ts.Node): string[] {
   const names: string[] = [];
   let current: ts.Node | undefined = node.parent;
   while (current) {
-    if (ts.isCallExpression(current) && isDescribeCall(calleeParts(current.expression))) {
+    if (
+      ts.isCallExpression(current) &&
+      isOuterCall(current) &&
+      isDescribeCall(calleeParts(current.expression))
+    ) {
       names.unshift(nameOfCall(current, sourceFile));
     }
     current = current.parent;
@@ -217,7 +246,7 @@ function collectTests(sourceFile: ts.SourceFile): TestRecord[] {
   const tests: TestRecord[] = [];
   const keyCounts = new Map<string, number>();
   walk(sourceFile, (node) => {
-    if (!ts.isCallExpression(node)) return;
+    if (!ts.isCallExpression(node) || !isOuterCall(node)) return;
     const parts = calleeParts(node.expression);
     if (!isTestCall(parts)) return;
 
@@ -249,15 +278,20 @@ function collectTests(sourceFile: ts.SourceFile): TestRecord[] {
 
 function collectDisabledMarkers(sourceFile: ts.SourceFile): DisabledMarker[] {
   const markers: DisabledMarker[] = [];
+  const keyCounts = new Map<string, number>();
   walk(sourceFile, (node) => {
-    if (!ts.isCallExpression(node)) return;
+    if (!ts.isCallExpression(node) || !isOuterCall(node)) return;
     const parts = calleeParts(node.expression);
     if (!isDisabled(parts)) return;
     if (!isTestCall(parts) && !isDescribeCall(parts)) return;
 
     const name = nameOfCall(node, sourceFile);
+    const rawKey = [...suitePath(sourceFile, node), name].join(" > ");
+    const occurrence = (keyCounts.get(rawKey) ?? 0) + 1;
+    keyCounts.set(rawKey, occurrence);
+    const key = occurrence === 1 ? rawKey : `${rawKey}#${occurrence}`;
     markers.push({
-      key: [...suitePath(sourceFile, node), name].join(" > "),
+      key,
       kind: disabledKind(parts),
       line: lineOf(sourceFile, node),
       evidence: evidenceFor(sourceFile, node)
@@ -289,19 +323,23 @@ function findTestAt(
 
 function matcherInfo(
   call: ts.CallExpression
-): { matcher: string; expectCall: ts.CallExpression } | undefined {
+): { matcher: string; expectCall: ts.CallExpression; negated: boolean } | undefined {
   const callee = call.expression;
   if (!ts.isPropertyAccessExpression(callee)) return undefined;
 
+  let negated = false;
   let current: ts.Expression = callee.expression;
-  while (ts.isPropertyAccessExpression(current)) current = current.expression;
+  while (ts.isPropertyAccessExpression(current)) {
+    if (current.name.text === "not") negated = !negated;
+    current = current.expression;
+  }
 
   if (
     ts.isCallExpression(current) &&
     ts.isIdentifier(current.expression) &&
     current.expression.text === "expect"
   ) {
-    return { matcher: callee.name.text, expectCall: current };
+    return { matcher: callee.name.text, expectCall: current, negated };
   }
   return undefined;
 }
@@ -343,6 +381,7 @@ function collectExpectations(
       matcherArg: node.arguments[0]
         ? normalize(node.arguments[0].getText(sourceFile))
         : "",
+      negated: info.negated,
       line: lineOf(sourceFile, node),
       inTry: isInsideTry(sourceFile, node)
     });
@@ -351,14 +390,22 @@ function collectExpectations(
 }
 
 function isWeak(expectation: ExpectRecord): boolean {
+  if (expectation.negated) {
+    return expectation.matcher === "toBeNull" || expectation.matcher === "toBeUndefined";
+  }
   if (WEAK_MATCHERS.has(expectation.matcher)) return true;
-  return (
-    expectation.matcher === "toBeGreaterThanOrEqual" && expectation.matcherArg === "0"
-  );
+  if (expectation.matcher === "toBeGreaterThanOrEqual" && expectation.matcherArg === "0") {
+    return true;
+  }
+  if (expectation.matcher === "toBeGreaterThan" && expectation.matcherArg.length > 0) {
+    const value = Number(expectation.matcherArg);
+    return Number.isFinite(value) && value <= 0;
+  }
+  return false;
 }
 
-function expectationKey(expectation: ExpectRecord): string {
-  return `${expectation.testKey}\u0000${expectation.actual}\u0000${expectation.matcher}`;
+function expectationKey(expectation: ExpectRecord, testKey = expectation.testKey): string {
+  return `${testKey}\u0000${expectation.actual}\u0000${expectation.negated ? "not." : ""}${expectation.matcher}`;
 }
 
 function propertyName(name: ts.PropertyName): string | undefined {
@@ -600,10 +647,12 @@ function analyzeTests(
     );
   }
 
+  const renamedToBaseKey = new Map<string, string>();
   const addedTests = headTests.filter((test) => !baseByKey.has(test.key));
   for (const test of baseTests) {
     if (headKeys.has(test.key)) continue;
-    const looksRenamed = addedTests.some((candidate) => {
+    const renamed = addedTests.find((candidate) => {
+      if (renamedToBaseKey.has(candidate.key)) return false;
       if (candidate.expectCount !== test.expectCount) return false;
       if (test.expectCount === 0) return candidate.bodyText === test.bodyText;
       return (
@@ -613,7 +662,10 @@ function analyzeTests(
         )
       );
     });
-    if (looksRenamed) continue;
+    if (renamed) {
+      renamedToBaseKey.set(renamed.key, test.key);
+      continue;
+    }
     add(
       findings,
       "HIGH",
@@ -624,8 +676,10 @@ function analyzeTests(
     );
   }
 
+  const baseKeyFor = (testKey: string): string => renamedToBaseKey.get(testKey) ?? testKey;
+
   for (const test of headTests) {
-    const base = baseByKey.get(test.key);
+    const base = baseByKey.get(baseKeyFor(test.key));
     if (!base) continue;
     if (base.bodyText !== test.bodyText && test.expectCount < base.expectCount) {
       add(
@@ -641,27 +695,62 @@ function analyzeTests(
 
   const baseExpectations = collectExpectations(before, baseTests);
   const headExpectations = collectExpectations(after, headTests);
-  const baseStrong = new Map<string, string>();
+  const baseStrong = new Map<string, string[]>();
+  const baseWeakCounts = new Map<string, Map<string, number>>();
   for (const expectation of baseExpectations) {
-    if (!STRONG_MATCHERS.has(expectation.matcher)) continue;
-    baseStrong.set(
-      `${expectation.testKey}\u0000${expectation.actual}`,
-      expectation.matcher
-    );
+    const slotKey = `${expectation.testKey}\u0000${expectation.actual}`;
+    if (!expectation.negated && STRONG_MATCHERS.has(expectation.matcher)) {
+      const list = baseStrong.get(slotKey) ?? [];
+      list.push(expectation.matcher);
+      baseStrong.set(slotKey, list);
+    } else if (isWeak(expectation)) {
+      const sig = `${expectation.negated ? "not." : ""}${expectation.matcher}`;
+      const counts = baseWeakCounts.get(slotKey) ?? new Map<string, number>();
+      counts.set(sig, (counts.get(sig) ?? 0) + 1);
+      baseWeakCounts.set(slotKey, counts);
+    }
   }
 
+  const headStrongCounts = new Map<string, number>();
+  const headWeakBySlot = new Map<string, ExpectRecord[]>();
   for (const expectation of headExpectations) {
-    if (!isWeak(expectation)) continue;
-    const strong = baseStrong.get(`${expectation.testKey}\u0000${expectation.actual}`);
-    if (!strong || strong === expectation.matcher) continue;
-    add(
-      findings,
-      "MEDIUM",
-      "weakened-matcher",
-      input.path,
-      expectation.line,
-      `Matcher weakened: ${strong} -> ${expectation.matcher}`
-    );
+    const slotKey = `${baseKeyFor(expectation.testKey)}\u0000${expectation.actual}`;
+    if (!expectation.negated && STRONG_MATCHERS.has(expectation.matcher)) {
+      headStrongCounts.set(slotKey, (headStrongCounts.get(slotKey) ?? 0) + 1);
+    } else if (isWeak(expectation)) {
+      const list = headWeakBySlot.get(slotKey) ?? [];
+      list.push(expectation);
+      headWeakBySlot.set(slotKey, list);
+    }
+  }
+
+  for (const [slotKey, weakList] of headWeakBySlot.entries()) {
+    const strongBefore = baseStrong.get(slotKey);
+    if (!strongBefore || strongBefore.length === 0) continue;
+    const strongAfter = headStrongCounts.get(slotKey) ?? 0;
+    const strongLost = strongBefore.length - strongAfter;
+    if (strongLost <= 0) continue;
+
+    const remainingBaseWeak = new Map(baseWeakCounts.get(slotKey) ?? []);
+    let reported = 0;
+    for (const expectation of weakList) {
+      if (reported >= strongLost) break;
+      const sig = `${expectation.negated ? "not." : ""}${expectation.matcher}`;
+      const priorCount = remainingBaseWeak.get(sig) ?? 0;
+      if (priorCount > 0) {
+        remainingBaseWeak.set(sig, priorCount - 1);
+        continue;
+      }
+      add(
+        findings,
+        "MEDIUM",
+        "weakened-matcher",
+        input.path,
+        expectation.line,
+        `Matcher weakened: ${strongBefore[0]} -> ${sig}`
+      );
+      reported += 1;
+    }
   }
 
   const baseTry = new Set(
@@ -670,8 +759,9 @@ function analyzeTests(
   const baseTestKeys = new Set(baseTests.map((test) => test.key));
   for (const expectation of headExpectations) {
     if (!expectation.inTry) continue;
-    if (!baseTestKeys.has(expectation.testKey)) continue;
-    if (baseTry.has(expectationKey(expectation))) continue;
+    const mappedKey = baseKeyFor(expectation.testKey);
+    if (!baseTestKeys.has(mappedKey)) continue;
+    if (baseTry.has(expectationKey(expectation, mappedKey))) continue;
     add(
       findings,
       "MEDIUM",
@@ -686,8 +776,9 @@ function analyzeTests(
   const headTimeouts = collectTimeouts(after, headTests);
   for (const record of headTimeouts.values()) {
     if (record.kind === "test" && record.testKey) {
-      if (!baseTestKeys.has(record.testKey)) continue;
-      const previous = baseTimeouts.get(record.key)?.value ?? 0;
+      const mappedKey = baseKeyFor(record.testKey);
+      if (!baseTestKeys.has(mappedKey)) continue;
+      const previous = baseTimeouts.get(`test:${mappedKey}`)?.value ?? 0;
       if (record.value <= previous) continue;
       add(
         findings,
@@ -902,11 +993,13 @@ export function analyzeFilePair(input: FilePairInput): CheckTamperingFinding[] {
   if (input.testFile) {
     analyzeTests(before, after, input, findings);
   }
-  if (!input.testFile && !input.configFile) {
+  if (!input.configFile) {
     analyzeEnvBranches(after, input, findings);
   }
-  if (input.configFile) {
+  if (input.configFile || input.testFile) {
     analyzeRetries(before, after, input, findings);
+  }
+  if (input.configFile) {
     analyzeConfigTimeouts(before, after, input, findings);
   }
 

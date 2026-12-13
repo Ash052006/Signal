@@ -48,8 +48,15 @@ function list(items: string[], empty: string): string {
  * pass  -> everything else (LOW tampering alone does not block)
  */
 export function buildReport(input: ReportInput): SignalReport {
-  const quarantined = new Set((input.quarantine ?? []).map((entry) => entry.test));
-  const remaining = input.triage.results.filter((result) => !quarantined.has(result.name));
+  const quarantineByTest = new Map(
+    (input.quarantine ?? []).map((entry) => [entry.test, entry])
+  );
+  const remaining = input.triage.results.filter((result) => {
+    const entry = quarantineByTest.get(result.name);
+    if (!entry) return true;
+    // A stale non-REAL quarantine entry must never mask a newly detected REAL defect.
+    return result.class === "REAL" && entry.class !== "REAL";
+  });
   const nonReal = remaining.filter(
     (result) => result.class !== "REAL" && result.class !== "INCONCLUSIVE"
   );

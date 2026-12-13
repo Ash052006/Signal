@@ -41,6 +41,7 @@ The page contains:
 npm install
 npm run build
 npm run demo:sync
+npm run demo:git   # restores demo-repo/.git from bench/demo-repo.bundle on fresh clones
 ```
 
 Then add the server to Alan:

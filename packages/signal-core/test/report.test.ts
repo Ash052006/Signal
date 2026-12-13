@@ -112,6 +112,18 @@ describe("buildReport", () => {
     expect(report.result).toBe("pass");
   });
 
+  it("does not let a stale FLAKY quarantine entry hide a REAL failure", () => {
+    const report = buildReport({
+      triage: { results: [triage("a", "REAL")] },
+      tampering: { findings: [] },
+      quarantine: [
+        { test: "a", class: "FLAKY", evidence: ["old flake"], timestamp: "2026-01-01T00:00:00.000Z" }
+      ]
+    });
+    expect(report.result).toBe("fail");
+    expect(report.summary).toContain("1 REAL failure");
+  });
+
   it("includes every required section", () => {
     const report = buildReport({
       triage: {

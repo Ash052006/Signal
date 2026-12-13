@@ -5,7 +5,7 @@ Handle failed CI for {{trigger.repo}} PR #{{trigger.prNumber}} on {{trigger.head
 3. Read signal_history for prior flake rates; treat it as context, not permission.
 4. Never edit tests to pass. Do not skip, delete, weaken, retime, retry, or snapshot away a failure.
 5. Repair only REAL failures in product code, then rerun signal_triage_failures until no REAL remains.
-6. Quarantine FLAKY, ORDER_DEPENDENT, and UNREPRODUCIBLE results with signal_quarantine, keeping their evidence.
+6. Quarantine `FLAKY` and `UNREPRODUCIBLE` results (and `ORDER_DEPENDENT` if shared state is not fixed in this PR) with `signal_quarantine`, keeping their evidence.
 7. Run signal_check_tampering with baseRef origin/main, headRef {{trigger.headBranch}}, cwd ".".
 8. Stop on any HIGH tampering finding; revert the test edit and report file, line, rule, and evidence.
 9. Build the verdict with signal_report using the triage, tampering, and quarantine results.

@@ -109,7 +109,7 @@ export const reportInput = {
   quarantine: z
     .array(quarantineEntrySchema)
     .optional()
-    .describe("Quarantine entries. When omitted with cwd, .signal/quarantine.json is read."),
-  cwd: z.string().min(1).optional().describe("Repository root used to read the quarantine file."),
+    .describe("Quarantine entries. When omitted, .signal/quarantine.json is read from cwd."),
+  cwd: z.string().min(1).optional().describe("Repository root used to read the quarantine file. Defaults to the server cwd."),
   title: z.string().min(1).optional()
 };

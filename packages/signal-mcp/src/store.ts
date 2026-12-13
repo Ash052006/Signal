@@ -1,5 +1,6 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import type { TriageClass, TriageResult } from "@signal/core";
 
 export const SIGNAL_DIR = ".signal";
@@ -73,9 +74,34 @@ async function readJson<T>(path: string, fallback: T): Promise<T> {
   }
 }
 
+const pathLocks = new Map<string, Promise<unknown>>();
+
+function withPathLock<T>(path: string, work: () => Promise<T>): Promise<T> {
+  const prior = pathLocks.get(path) ?? Promise.resolve();
+  const next = prior.then(work, work);
+  const cleanup = next.then(
+    () => {
+      if (pathLocks.get(path) === cleanup) pathLocks.delete(path);
+    },
+    () => {
+      if (pathLocks.get(path) === cleanup) pathLocks.delete(path);
+    }
+  );
+  pathLocks.set(path, cleanup);
+  return next;
+}
+
 async function writeJson(path: string, value: unknown): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  const dir = dirname(path);
+  await mkdir(dir, { recursive: true });
+  const tempPath = join(dir, `.tmp-${process.pid}-${randomUUID()}.json`);
+  try {
+    await writeFile(tempPath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+    await rename(tempPath, path);
+  } catch (error) {
+    await rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 export async function readQuarantine(cwd: string): Promise<QuarantineEntry[]> {
@@ -97,29 +123,32 @@ export async function writeQuarantine(
   options: { cwd: string; timestamp?: string }
 ): Promise<QuarantineWriteResult> {
   const path = quarantinePath(options.cwd);
-  const timestamp = options.timestamp ?? new Date().toISOString();
-  const existing = await readQuarantine(options.cwd);
+  return withPathLock(path, async () => {
+    const timestamp = options.timestamp ?? new Date().toISOString();
+    const existing = await readQuarantine(options.cwd);
 
-  const byTest = new Map<string, QuarantineEntry>();
-  for (const entry of existing) byTest.set(entry.test, entry);
+    const byTest = new Map<string, QuarantineEntry>();
+    for (const entry of existing) byTest.set(entry.test, entry);
 
-  let skippedReal = 0;
-  for (const result of results) {
-    if (result.class === "REAL") {
-      skippedReal += 1;
-      continue;
+    let skippedReal = 0;
+    for (const result of results) {
+      if (result.class === "REAL") {
+        skippedReal += 1;
+        byTest.delete(result.name);
+        continue;
+      }
+      byTest.set(result.name, {
+        test: result.name,
+        class: result.class,
+        evidence: result.errorSignatures,
+        timestamp
+      });
     }
-    byTest.set(result.name, {
-      test: result.name,
-      class: result.class,
-      evidence: result.errorSignatures,
-      timestamp
-    });
-  }
 
-  const entries = [...byTest.values()].sort((a, b) => a.test.localeCompare(b.test));
-  await writeJson(path, { version: 1, entries } satisfies QuarantineFile);
-  return { path, entries, skippedReal };
+    const entries = [...byTest.values()].sort((a, b) => a.test.localeCompare(b.test));
+    await writeJson(path, { version: 1, entries } satisfies QuarantineFile);
+    return { path, entries, skippedReal };
+  });
 }
 
 export async function readHistory(cwd: string): Promise<HistoryFile> {
@@ -141,13 +170,15 @@ export async function appendHistory(
   cwd: string
 ): Promise<HistoryWriteResult> {
   const path = historyPath(cwd);
-  const history = await readHistory(cwd);
-  history.runs.push(run);
-  if (history.runs.length > MAX_HISTORY_RUNS) {
-    history.runs = history.runs.slice(-MAX_HISTORY_RUNS);
-  }
-  await writeJson(path, history);
-  return { path, recorded: true, totalRuns: history.runs.length };
+  return withPathLock(path, async () => {
+    const history = await readHistory(cwd);
+    history.runs.push(run);
+    if (history.runs.length > MAX_HISTORY_RUNS) {
+      history.runs = history.runs.slice(-MAX_HISTORY_RUNS);
+    }
+    await writeJson(path, history);
+    return { path, recorded: true, totalRuns: history.runs.length };
+  });
 }
 
 function emptyClasses(): Record<TriageClass, number> {

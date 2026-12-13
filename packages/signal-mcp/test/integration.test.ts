@@ -305,4 +305,29 @@ describe("signal MCP server over stdio", () => {
     const data = record(response.structuredContent);
     expect(record(data.error)).toMatchObject({ code: "GIT_ERROR" });
   });
+
+  it("evicts a test from quarantine when it becomes REAL", async () => {
+    const response = await client.callTool({
+      name: "signal_quarantine",
+      arguments: {
+        cwd: triageDir,
+        results: [
+          {
+            name: "x",
+            class: "REAL",
+            rIso: 1,
+            rSuite: 1,
+            runs: { iso: 2, suite: 2, total: 4 },
+            errorSignatures: ["Error: real"],
+            totalSeconds: 1
+          }
+        ]
+      }
+    });
+    expect(response.isError).toBeFalsy();
+    const file = JSON.parse(
+      await readFile(join(triageDir, ".signal", "quarantine.json"), "utf8")
+    ) as { entries: unknown[] };
+    expect(file.entries).toEqual([]);
+  });
 });

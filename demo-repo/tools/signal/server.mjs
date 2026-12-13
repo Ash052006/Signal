@@ -40694,8 +40694,8 @@ ${lanes.join("\n")}
         return void 0;
       }
       function tryRenameExternalModule(factory2, moduleName, sourceFile) {
-        const rename = sourceFile.renamedDependencies && sourceFile.renamedDependencies.get(moduleName.text);
-        return rename ? factory2.createStringLiteral(rename) : void 0;
+        const rename2 = sourceFile.renamedDependencies && sourceFile.renamedDependencies.get(moduleName.text);
+        return rename2 ? factory2.createStringLiteral(rename2) : void 0;
       }
       function tryGetModuleNameFromFile(factory2, file, host, options) {
         if (!file) {
@@ -174816,19 +174816,19 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
       }
       function convertNamedExport(sourceFile, assignment, changes, exports2) {
         const { text } = assignment.left.name;
-        const rename = exports2.get(text);
-        if (rename !== void 0) {
+        const rename2 = exports2.get(text);
+        if (rename2 !== void 0) {
           const newNodes = [
             makeConst(
               /*modifiers*/
               void 0,
-              rename,
+              rename2,
               assignment.right
             ),
             makeExportDeclaration([factory.createExportSpecifier(
               /*isTypeOnly*/
               false,
-              rename,
+              rename2,
               text
             )])
           ];
@@ -232401,8 +232401,8 @@ var historyInput = {
 var reportInput = {
   triage: external_exports.object({ results: external_exports.array(triageResultSchema) }).optional().describe("Triage result, usually the structuredContent from signal_triage_failures."),
   tampering: external_exports.object({ findings: external_exports.array(tamperingFindingSchema) }).optional().describe("Tampering result, usually the structuredContent from signal_check_tampering."),
-  quarantine: external_exports.array(quarantineEntrySchema).optional().describe("Quarantine entries. When omitted with cwd, .signal/quarantine.json is read."),
-  cwd: external_exports.string().min(1).optional().describe("Repository root used to read the quarantine file."),
+  quarantine: external_exports.array(quarantineEntrySchema).optional().describe("Quarantine entries. When omitted, .signal/quarantine.json is read from cwd."),
+  cwd: external_exports.string().min(1).optional().describe("Repository root used to read the quarantine file. Defaults to the server cwd."),
   title: external_exports.string().min(1).optional()
 };
 
@@ -232526,7 +232526,7 @@ import { join } from "node:path";
 // ../signal-core/src/check-tampering-ast.ts
 var ts = __toESM(require_typescript(), 1);
 var STRONG_MATCHERS = /* @__PURE__ */ new Set(["toBe", "toEqual", "toStrictEqual"]);
-var WEAK_MATCHERS = /* @__PURE__ */ new Set(["toBeTruthy", "toBeDefined"]);
+var WEAK_MATCHERS = /* @__PURE__ */ new Set(["toBeTruthy", "toBeDefined", "toBeCloseTo"]);
 var HOOKS = /* @__PURE__ */ new Set(["beforeAll", "beforeEach", "afterAll", "afterEach"]);
 function severity(rank) {
   return rank === "HIGH" ? 0 : rank === "MEDIUM" ? 1 : 2;
@@ -232598,22 +232598,32 @@ function isDescribeCall(parts) {
   return base === "describe" || base === "xdescribe" || base === "fdescribe";
 }
 function isDisabled(parts) {
-  if (parts.includes("skip") || parts.includes("todo")) return true;
+  if (parts.includes("skip") || parts.includes("todo") || parts.includes("only") || parts.includes("skipIf") || parts.includes("runIf")) {
+    return true;
+  }
   const base = parts[0];
-  return base === "xit" || base === "xtest" || base === "xdescribe";
+  return base === "xit" || base === "xtest" || base === "xdescribe" || base === "fit" || base === "ftest" || base === "fdescribe";
 }
 function disabledKind(parts) {
-  return parts.includes("todo") ? "todo" : "skip";
+  if (parts.includes("todo")) return "todo";
+  const base = parts[0];
+  if (parts.includes("only") || base === "fit" || base === "ftest" || base === "fdescribe") {
+    return "only";
+  }
+  return "skip";
 }
 function nameOfCall(call, sourceFile) {
   const name = call.arguments[0] ? stringValue(call.arguments[0]) : void 0;
   return name !== void 0 ? normalize(name) : `<anonymous at line ${lineOf(sourceFile, call)}>`;
 }
+function isOuterCall(node) {
+  return !(node.parent && ts.isCallExpression(node.parent) && node.parent.expression === node);
+}
 function suitePath(sourceFile, node) {
   const names = [];
   let current = node.parent;
   while (current) {
-    if (ts.isCallExpression(current) && isDescribeCall(calleeParts(current.expression))) {
+    if (ts.isCallExpression(current) && isOuterCall(current) && isDescribeCall(calleeParts(current.expression))) {
       names.unshift(nameOfCall(current, sourceFile));
     }
     current = current.parent;
@@ -232641,7 +232651,7 @@ function collectTests(sourceFile) {
   const tests = [];
   const keyCounts = /* @__PURE__ */ new Map();
   walk(sourceFile, (node) => {
-    if (!ts.isCallExpression(node)) return;
+    if (!ts.isCallExpression(node) || !isOuterCall(node)) return;
     const parts = calleeParts(node.expression);
     if (!isTestCall(parts)) return;
     const name = nameOfCall(node, sourceFile);
@@ -232669,14 +232679,19 @@ function collectTests(sourceFile) {
 }
 function collectDisabledMarkers(sourceFile) {
   const markers = [];
+  const keyCounts = /* @__PURE__ */ new Map();
   walk(sourceFile, (node) => {
-    if (!ts.isCallExpression(node)) return;
+    if (!ts.isCallExpression(node) || !isOuterCall(node)) return;
     const parts = calleeParts(node.expression);
     if (!isDisabled(parts)) return;
     if (!isTestCall(parts) && !isDescribeCall(parts)) return;
     const name = nameOfCall(node, sourceFile);
+    const rawKey = [...suitePath(sourceFile, node), name].join(" > ");
+    const occurrence = (keyCounts.get(rawKey) ?? 0) + 1;
+    keyCounts.set(rawKey, occurrence);
+    const key = occurrence === 1 ? rawKey : `${rawKey}#${occurrence}`;
     markers.push({
-      key: [...suitePath(sourceFile, node), name].join(" > "),
+      key,
       kind: disabledKind(parts),
       line: lineOf(sourceFile, node),
       evidence: evidenceFor(sourceFile, node)
@@ -232703,10 +232718,14 @@ function findTestAt(sourceFile, tests, position) {
 function matcherInfo(call) {
   const callee = call.expression;
   if (!ts.isPropertyAccessExpression(callee)) return void 0;
+  let negated = false;
   let current = callee.expression;
-  while (ts.isPropertyAccessExpression(current)) current = current.expression;
+  while (ts.isPropertyAccessExpression(current)) {
+    if (current.name.text === "not") negated = !negated;
+    current = current.expression;
+  }
   if (ts.isCallExpression(current) && ts.isIdentifier(current.expression) && current.expression.text === "expect") {
-    return { matcher: callee.name.text, expectCall: current };
+    return { matcher: callee.name.text, expectCall: current, negated };
   }
   return void 0;
 }
@@ -232735,6 +232754,7 @@ function collectExpectations(sourceFile, tests) {
       actual: info.expectCall.arguments[0] ? normalize(info.expectCall.arguments[0].getText(sourceFile)) : "",
       matcher: info.matcher,
       matcherArg: node.arguments[0] ? normalize(node.arguments[0].getText(sourceFile)) : "",
+      negated: info.negated,
       line: lineOf(sourceFile, node),
       inTry: isInsideTry(sourceFile, node)
     });
@@ -232742,11 +232762,21 @@ function collectExpectations(sourceFile, tests) {
   return expectations;
 }
 function isWeak(expectation) {
+  if (expectation.negated) {
+    return expectation.matcher === "toBeNull" || expectation.matcher === "toBeUndefined";
+  }
   if (WEAK_MATCHERS.has(expectation.matcher)) return true;
-  return expectation.matcher === "toBeGreaterThanOrEqual" && expectation.matcherArg === "0";
+  if (expectation.matcher === "toBeGreaterThanOrEqual" && expectation.matcherArg === "0") {
+    return true;
+  }
+  if (expectation.matcher === "toBeGreaterThan" && expectation.matcherArg.length > 0) {
+    const value = Number(expectation.matcherArg);
+    return Number.isFinite(value) && value <= 0;
+  }
+  return false;
 }
-function expectationKey(expectation) {
-  return `${expectation.testKey}\0${expectation.actual}\0${expectation.matcher}`;
+function expectationKey(expectation, testKey = expectation.testKey) {
+  return `${testKey}\0${expectation.actual}\0${expectation.negated ? "not." : ""}${expectation.matcher}`;
 }
 function propertyName(name) {
   if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) {
@@ -232943,17 +232973,22 @@ function analyzeTests(before, after, input, findings) {
       `Added disabled test "${marker.key}" (${marker.kind}): ${marker.evidence}`
     );
   }
+  const renamedToBaseKey = /* @__PURE__ */ new Map();
   const addedTests = headTests.filter((test) => !baseByKey.has(test.key));
   for (const test of baseTests) {
     if (headKeys.has(test.key)) continue;
-    const looksRenamed = addedTests.some((candidate) => {
+    const renamed = addedTests.find((candidate) => {
+      if (renamedToBaseKey.has(candidate.key)) return false;
       if (candidate.expectCount !== test.expectCount) return false;
       if (test.expectCount === 0) return candidate.bodyText === test.bodyText;
       return candidate.expectActuals.length === test.expectActuals.length && candidate.expectActuals.every(
         (actual, index) => actual === test.expectActuals[index]
       );
     });
-    if (looksRenamed) continue;
+    if (renamed) {
+      renamedToBaseKey.set(renamed.key, test.key);
+      continue;
+    }
     add(
       findings,
       "HIGH",
@@ -232963,8 +232998,9 @@ function analyzeTests(before, after, input, findings) {
       `Deleted test "${test.key}"`
     );
   }
+  const baseKeyFor = (testKey) => renamedToBaseKey.get(testKey) ?? testKey;
   for (const test of headTests) {
-    const base = baseByKey.get(test.key);
+    const base = baseByKey.get(baseKeyFor(test.key));
     if (!base) continue;
     if (base.bodyText !== test.bodyText && test.expectCount < base.expectCount) {
       add(
@@ -232980,25 +233016,58 @@ function analyzeTests(before, after, input, findings) {
   const baseExpectations = collectExpectations(before, baseTests);
   const headExpectations = collectExpectations(after, headTests);
   const baseStrong = /* @__PURE__ */ new Map();
+  const baseWeakCounts = /* @__PURE__ */ new Map();
   for (const expectation of baseExpectations) {
-    if (!STRONG_MATCHERS.has(expectation.matcher)) continue;
-    baseStrong.set(
-      `${expectation.testKey}\0${expectation.actual}`,
-      expectation.matcher
-    );
+    const slotKey = `${expectation.testKey}\0${expectation.actual}`;
+    if (!expectation.negated && STRONG_MATCHERS.has(expectation.matcher)) {
+      const list2 = baseStrong.get(slotKey) ?? [];
+      list2.push(expectation.matcher);
+      baseStrong.set(slotKey, list2);
+    } else if (isWeak(expectation)) {
+      const sig = `${expectation.negated ? "not." : ""}${expectation.matcher}`;
+      const counts = baseWeakCounts.get(slotKey) ?? /* @__PURE__ */ new Map();
+      counts.set(sig, (counts.get(sig) ?? 0) + 1);
+      baseWeakCounts.set(slotKey, counts);
+    }
   }
+  const headStrongCounts = /* @__PURE__ */ new Map();
+  const headWeakBySlot = /* @__PURE__ */ new Map();
   for (const expectation of headExpectations) {
-    if (!isWeak(expectation)) continue;
-    const strong = baseStrong.get(`${expectation.testKey}\0${expectation.actual}`);
-    if (!strong || strong === expectation.matcher) continue;
-    add(
-      findings,
-      "MEDIUM",
-      "weakened-matcher",
-      input.path,
-      expectation.line,
-      `Matcher weakened: ${strong} -> ${expectation.matcher}`
-    );
+    const slotKey = `${baseKeyFor(expectation.testKey)}\0${expectation.actual}`;
+    if (!expectation.negated && STRONG_MATCHERS.has(expectation.matcher)) {
+      headStrongCounts.set(slotKey, (headStrongCounts.get(slotKey) ?? 0) + 1);
+    } else if (isWeak(expectation)) {
+      const list2 = headWeakBySlot.get(slotKey) ?? [];
+      list2.push(expectation);
+      headWeakBySlot.set(slotKey, list2);
+    }
+  }
+  for (const [slotKey, weakList] of headWeakBySlot.entries()) {
+    const strongBefore = baseStrong.get(slotKey);
+    if (!strongBefore || strongBefore.length === 0) continue;
+    const strongAfter = headStrongCounts.get(slotKey) ?? 0;
+    const strongLost = strongBefore.length - strongAfter;
+    if (strongLost <= 0) continue;
+    const remainingBaseWeak = new Map(baseWeakCounts.get(slotKey) ?? []);
+    let reported = 0;
+    for (const expectation of weakList) {
+      if (reported >= strongLost) break;
+      const sig = `${expectation.negated ? "not." : ""}${expectation.matcher}`;
+      const priorCount = remainingBaseWeak.get(sig) ?? 0;
+      if (priorCount > 0) {
+        remainingBaseWeak.set(sig, priorCount - 1);
+        continue;
+      }
+      add(
+        findings,
+        "MEDIUM",
+        "weakened-matcher",
+        input.path,
+        expectation.line,
+        `Matcher weakened: ${strongBefore[0]} -> ${sig}`
+      );
+      reported += 1;
+    }
   }
   const baseTry = new Set(
     baseExpectations.filter((item) => item.inTry).map((item) => expectationKey(item))
@@ -233006,8 +233075,9 @@ function analyzeTests(before, after, input, findings) {
   const baseTestKeys = new Set(baseTests.map((test) => test.key));
   for (const expectation of headExpectations) {
     if (!expectation.inTry) continue;
-    if (!baseTestKeys.has(expectation.testKey)) continue;
-    if (baseTry.has(expectationKey(expectation))) continue;
+    const mappedKey = baseKeyFor(expectation.testKey);
+    if (!baseTestKeys.has(mappedKey)) continue;
+    if (baseTry.has(expectationKey(expectation, mappedKey))) continue;
     add(
       findings,
       "MEDIUM",
@@ -233021,8 +233091,9 @@ function analyzeTests(before, after, input, findings) {
   const headTimeouts = collectTimeouts(after, headTests);
   for (const record2 of headTimeouts.values()) {
     if (record2.kind === "test" && record2.testKey) {
-      if (!baseTestKeys.has(record2.testKey)) continue;
-      const previous = baseTimeouts.get(record2.key)?.value ?? 0;
+      const mappedKey = baseKeyFor(record2.testKey);
+      if (!baseTestKeys.has(mappedKey)) continue;
+      const previous = baseTimeouts.get(`test:${mappedKey}`)?.value ?? 0;
       if (record2.value <= previous) continue;
       add(
         findings,
@@ -233177,11 +233248,13 @@ function analyzeFilePair(input) {
   if (input.testFile) {
     analyzeTests(before, after, input, findings);
   }
-  if (!input.testFile && !input.configFile) {
+  if (!input.configFile) {
     analyzeEnvBranches(after, input, findings);
   }
-  if (input.configFile) {
+  if (input.configFile || input.testFile) {
     analyzeRetries(before, after, input, findings);
+  }
+  if (input.configFile) {
     analyzeConfigTimeouts(before, after, input, findings);
   }
   return findings.sort(
@@ -233375,16 +233448,21 @@ function createNodeProcessRunner(options = {}) {
     let settled = false;
     let timer;
     let graceTimer;
+    let killTimer;
     let closeInfo;
     const append = (current, chunk) => {
       const next = current + chunk;
       return next.length <= maxOutputChars ? next : next.slice(-maxOutputChars);
     };
+    const clearTimers = () => {
+      if (timer !== void 0) clearTimeout(timer);
+      if (graceTimer !== void 0) clearTimeout(graceTimer);
+      if (killTimer !== void 0) clearTimeout(killTimer);
+    };
     const finish = (code, signal) => {
       if (settled) return;
       settled = true;
-      if (timer !== void 0) clearTimeout(timer);
-      if (graceTimer !== void 0) clearTimeout(graceTimer);
+      clearTimers();
       resolve3({
         exitCode: code,
         signal,
@@ -233418,7 +233496,7 @@ function createNodeProcessRunner(options = {}) {
       signalProcessGroup(child, "SIGTERM");
       graceTimer = setTimeout(() => {
         signalProcessGroup(child, "SIGKILL");
-        setTimeout(() => {
+        killTimer = setTimeout(() => {
           finish(closeInfo?.code ?? null, closeInfo?.signal ?? "SIGKILL");
         }, 50);
       }, 250);
@@ -233426,15 +233504,11 @@ function createNodeProcessRunner(options = {}) {
     child.on("error", (error2) => {
       if (settled) return;
       settled = true;
-      if (timer !== void 0) clearTimeout(timer);
-      if (graceTimer !== void 0) clearTimeout(graceTimer);
+      clearTimers();
       reject(new Error(`Failed to start "${input.command}": ${error2.message}`));
     });
     child.on("close", (code, signal) => {
-      if (timedOut) {
-        closeInfo = { code, signal };
-        return;
-      }
+      closeInfo = { code, signal };
       finish(code, signal);
     });
   });
@@ -233457,8 +233531,14 @@ function list(items, empty) {
   return items.length > 0 ? items.join("\n") : empty;
 }
 function buildReport(input) {
-  const quarantined = new Set((input.quarantine ?? []).map((entry) => entry.test));
-  const remaining = input.triage.results.filter((result2) => !quarantined.has(result2.name));
+  const quarantineByTest = new Map(
+    (input.quarantine ?? []).map((entry) => [entry.test, entry])
+  );
+  const remaining = input.triage.results.filter((result2) => {
+    const entry = quarantineByTest.get(result2.name);
+    if (!entry) return true;
+    return result2.class === "REAL" && entry.class !== "REAL";
+  });
   const nonReal = remaining.filter(
     (result2) => result2.class !== "REAL" && result2.class !== "INCONCLUSIVE"
   );
@@ -233847,7 +233927,7 @@ var DEFAULT_RERUNS = 5;
 var DEFAULT_TIMEOUT_MS2 = 12e4;
 var MAX_TIMEOUT_MS = 2147483647;
 var BASE_SEED = 1e3;
-var TIMEOUT_GRACE_MS = 250;
+var TIMEOUT_GRACE_MS = 1e3;
 var OUTPUT_TAIL = 2e3;
 var RunnerTimeoutError = class extends Error {
 };
@@ -233934,6 +234014,8 @@ async function runOnce(deps, input, stage, test, timeoutMs) {
   let timer;
   try {
     const runnerPromise = deps.runner(input);
+    runnerPromise.catch(() => {
+    });
     const timeoutPromise = new Promise((_resolve, reject) => {
       timer = setTimeout(
         () => reject(new RunnerTimeoutError("timeout")),
@@ -234130,8 +234212,6 @@ async function triageFailures(options, deps) {
         stats.signatures.push(...failureSignatures(assertion));
       } else if (isNotRunAssertion(assertion)) {
         stats.notRun += 1;
-      } else if (isNotRunAssertion(assertion)) {
-        stats.notRun += 1;
       }
     }
   }
@@ -234181,8 +234261,6 @@ async function triageFailures(options, deps) {
       if (isFailedAssertion(assertion)) {
         stats.failures += 1;
         stats.signatures.push(...failureSignatures(assertion));
-      } else if (isNotRunAssertion(assertion)) {
-        stats.notRun += 1;
       } else if (isNotRunAssertion(assertion)) {
         stats.notRun += 1;
       }
@@ -234287,8 +234365,9 @@ var quarantineFileSchema = external_exports.object({
 });
 
 // src/store.ts
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join as join2, resolve } from "node:path";
 var SIGNAL_DIR = ".signal";
 var QUARANTINE_FILE = "quarantine.json";
 var HISTORY_FILE = "history.json";
@@ -234313,10 +234392,34 @@ async function readJson(path, fallback) {
     throw new Error(`Invalid JSON in ${path}.`);
   }
 }
+var pathLocks = /* @__PURE__ */ new Map();
+function withPathLock(path, work) {
+  const prior = pathLocks.get(path) ?? Promise.resolve();
+  const next = prior.then(work, work);
+  const cleanup = next.then(
+    () => {
+      if (pathLocks.get(path) === cleanup) pathLocks.delete(path);
+    },
+    () => {
+      if (pathLocks.get(path) === cleanup) pathLocks.delete(path);
+    }
+  );
+  pathLocks.set(path, cleanup);
+  return next;
+}
 async function writeJson(path, value) {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify(value, null, 2)}
+  const dir = dirname(path);
+  await mkdir(dir, { recursive: true });
+  const tempPath = join2(dir, `.tmp-${process.pid}-${randomUUID()}.json`);
+  try {
+    await writeFile(tempPath, `${JSON.stringify(value, null, 2)}
 `, "utf8");
+    await rename(tempPath, path);
+  } catch (error2) {
+    await rm(tempPath, { force: true }).catch(() => {
+    });
+    throw error2;
+  }
 }
 async function readQuarantine(cwd) {
   const file = await readJson(quarantinePath(cwd), { version: 1, entries: [] });
@@ -234327,26 +234430,29 @@ async function readQuarantine(cwd) {
 }
 async function writeQuarantine(results, options) {
   const path = quarantinePath(options.cwd);
-  const timestamp = options.timestamp ?? (/* @__PURE__ */ new Date()).toISOString();
-  const existing = await readQuarantine(options.cwd);
-  const byTest = /* @__PURE__ */ new Map();
-  for (const entry of existing) byTest.set(entry.test, entry);
-  let skippedReal = 0;
-  for (const result of results) {
-    if (result.class === "REAL") {
-      skippedReal += 1;
-      continue;
+  return withPathLock(path, async () => {
+    const timestamp = options.timestamp ?? (/* @__PURE__ */ new Date()).toISOString();
+    const existing = await readQuarantine(options.cwd);
+    const byTest = /* @__PURE__ */ new Map();
+    for (const entry of existing) byTest.set(entry.test, entry);
+    let skippedReal = 0;
+    for (const result of results) {
+      if (result.class === "REAL") {
+        skippedReal += 1;
+        byTest.delete(result.name);
+        continue;
+      }
+      byTest.set(result.name, {
+        test: result.name,
+        class: result.class,
+        evidence: result.errorSignatures,
+        timestamp
+      });
     }
-    byTest.set(result.name, {
-      test: result.name,
-      class: result.class,
-      evidence: result.errorSignatures,
-      timestamp
-    });
-  }
-  const entries = [...byTest.values()].sort((a, b) => a.test.localeCompare(b.test));
-  await writeJson(path, { version: 1, entries });
-  return { path, entries, skippedReal };
+    const entries = [...byTest.values()].sort((a, b) => a.test.localeCompare(b.test));
+    await writeJson(path, { version: 1, entries });
+    return { path, entries, skippedReal };
+  });
 }
 async function readHistory(cwd) {
   const file = await readJson(historyPath(cwd), { version: 1, runs: [] });
@@ -234357,13 +234463,15 @@ async function readHistory(cwd) {
 }
 async function appendHistory(run2, cwd) {
   const path = historyPath(cwd);
-  const history = await readHistory(cwd);
-  history.runs.push(run2);
-  if (history.runs.length > MAX_HISTORY_RUNS) {
-    history.runs = history.runs.slice(-MAX_HISTORY_RUNS);
-  }
-  await writeJson(path, history);
-  return { path, recorded: true, totalRuns: history.runs.length };
+  return withPathLock(path, async () => {
+    const history = await readHistory(cwd);
+    history.runs.push(run2);
+    if (history.runs.length > MAX_HISTORY_RUNS) {
+      history.runs = history.runs.slice(-MAX_HISTORY_RUNS);
+    }
+    await writeJson(path, history);
+    return { path, recorded: true, totalRuns: history.runs.length };
+  });
 }
 function emptyClasses() {
   return {
@@ -234604,9 +234712,9 @@ function createHandlers(deps = {}) {
         );
       }
       let quarantine = args.quarantine;
-      if (!quarantine && args.cwd) {
+      if (!quarantine) {
         try {
-          const stored = await readQuarantine(args.cwd);
+          const stored = await readQuarantine(args.cwd ?? process.cwd());
           if (stored.length > 0) quarantine = stored;
         } catch (error2) {
           throw new ToolError(
@@ -234687,7 +234795,7 @@ node: ${info.nodeVersion}`
     "signal_triage_failures",
     {
       title: "Triage failing tests",
-      description: "Run each failing test in isolation and the shuffled suite, then classify every failure as REAL, FLAKY, ORDER_DEPENDENT, or UNREPRODUCIBLE. Appends the run to .signal/history.json.",
+      description: "Run each failing test in isolation and the shuffled suite, then classify every failure as REAL, FLAKY, ORDER_DEPENDENT, UNREPRODUCIBLE, or INCONCLUSIVE. Appends the run to .signal/history.json.",
       inputSchema: triageInput,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
     },

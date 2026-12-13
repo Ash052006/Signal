@@ -32,7 +32,7 @@ Use Signal instead of guessing about a red build. Signal runs the suite, classif
 | --- | --- | --- |
 | `REAL` | Reproduces in reruns | Repair product code |
 | `FLAKY` | Passes and fails across reruns | Quarantine with evidence |
-| `ORDER_DEPENDENT` | Passes alone, fails in the suite | Fix shared state; do not quarantine as flaky |
+| `ORDER_DEPENDENT` | Passes alone, fails in the suite | Fix shared state when feasible, or quarantine with evidence as `ORDER_DEPENDENT` (never label as `FLAKY`) |
 | `UNREPRODUCIBLE` | Never fails again | Quarantine with the rule-of-three bound |
 
 `upperBound95` is `3 / reruns` for zero-failure tests. It bounds the unobserved failure rate; it is not proof of correctness.

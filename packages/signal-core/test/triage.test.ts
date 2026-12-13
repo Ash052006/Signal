@@ -508,6 +508,28 @@ describe("triageFailures errors", () => {
     expect(response.error.kind).toBe("timeout");
   });
 
+  it("preserves stdout and stderr when runner cleanup takes 300ms after timeout", async () => {
+    const runner: ProcessRunner = () =>
+      new Promise((resolve) => {
+        setTimeout(() => {
+          resolve({
+            exitCode: null,
+            signal: "SIGKILL",
+            stdout: "partial stdout",
+            stderr: "partial stderr",
+            timedOut: true,
+            durationMs: 310
+          });
+        }, 300);
+      });
+    const response = await triageFailures(options({ timeoutMs: 10 }), { runner });
+    expect(response.ok).toBe(false);
+    if (response.ok) return;
+    expect(response.error.kind).toBe("timeout");
+    expect(response.error.stdout).toBe("partial stdout");
+    expect(response.error.stderr).toBe("partial stderr");
+  });
+
   it("returns runner_error when the runner throws", async () => {
     const runner: ProcessRunner = async () => {
       throw new Error("spawn failed");

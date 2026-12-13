@@ -14,7 +14,14 @@ const types = {
 };
 
 createServer(async (request, response) => {
-  const pathname = decodeURIComponent((request.url ?? "/").split("?")[0] ?? "/");
+  let pathname;
+  try {
+    pathname = decodeURIComponent((request.url ?? "/").split("?")[0] ?? "/");
+  } catch {
+    response.writeHead(400);
+    response.end("Bad request");
+    return;
+  }
   const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
   const file = normalize(join(root, relative));
 
