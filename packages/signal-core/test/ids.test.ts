@@ -58,4 +58,13 @@ describe("mergeTests", () => {
     ]);
     expect(merged[0]?.status).toBe("failed");
   });
+
+  it("prefers the winning failure message over an earlier non-failing message", () => {
+    const merged = mergeTests([
+      { id: "a::x", name: "x", status: "skipped", message: "skip note" },
+      { id: "a::x", name: "x", status: "failed", message: "assertion failed" }
+    ]);
+    expect(merged[0]?.status).toBe("failed");
+    expect(merged[0]?.message).toBe("assertion failed");
+  });
 });

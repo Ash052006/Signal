@@ -334,6 +334,21 @@ describe("triageFailures runs", () => {
     expect(response.results[0]?.name).toBe("x");
   });
 
+  it("deduplicates duplicate failingTests entries", async () => {
+    const { runner, calls } = fakeRunner({
+      iso: { x: repeat("passed", 2) },
+      suite: { x: repeat("passed", 2) }
+    });
+    const response = await triageFailures(
+      options({ failingTests: ["x", " x "], reruns: 2 }),
+      { runner }
+    );
+    expect(response.ok).toBe(true);
+    if (!response.ok) return;
+    expect(response.results).toHaveLength(1);
+    expect(calls.filter((call) => call.mode === "iso")).toHaveLength(2);
+  });
+
   it("rejects a timeout that exceeds the platform timer limit", async () => {
     const runner: ProcessRunner = async () => result("", 0, 0);
     const response = await triageFailures(

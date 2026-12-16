@@ -239,4 +239,18 @@ describe("detectTestTampering", () => {
     const input = diff("src/a.test.ts", ["+  test.skip('b', () => {});"]);
     expect(detectTestTampering(input)).toEqual(detectTestTampering(input));
   });
+
+  it("clears oldPath when --- /dev/null indicates a newly added file", () => {
+    const files = parseUnifiedDiff(
+      [
+        "diff --git a/src/new.test.ts b/src/new.test.ts",
+        "--- /dev/null",
+        "+++ b/src/new.test.ts",
+        "@@ -0,0 +1 @@",
+        "+test('x', () => {});"
+      ].join("\n")
+    );
+    expect(files[0]?.path).toBe("src/new.test.ts");
+    expect(files[0]?.oldPath).toBeUndefined();
+  });
 });

@@ -228,14 +228,22 @@ function findCallback(
   return undefined;
 }
 
+function isExpectCall(node: ts.CallExpression): boolean {
+  if (ts.isIdentifier(node.expression) && node.expression.text === "expect") {
+    return true;
+  }
+  return (
+    ts.isPropertyAccessExpression(node.expression) &&
+    ts.isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === "expect" &&
+    (node.expression.name.text === "soft" || node.expression.name.text === "poll")
+  );
+}
+
 function collectExpectCalls(sourceFile: ts.SourceFile, root: ts.Node): ts.CallExpression[] {
   const calls: ts.CallExpression[] = [];
   walk(root, (node) => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "expect"
-    ) {
+    if (ts.isCallExpression(node) && isExpectCall(node)) {
       calls.push(node);
     }
   });
@@ -334,11 +342,7 @@ function matcherInfo(
     current = current.expression;
   }
 
-  if (
-    ts.isCallExpression(current) &&
-    ts.isIdentifier(current.expression) &&
-    current.expression.text === "expect"
-  ) {
+  if (ts.isCallExpression(current) && isExpectCall(current)) {
     return { matcher: callee.name.text, expectCall: current, negated };
   }
   return undefined;
@@ -693,6 +697,9 @@ function analyzeTests(
     }
   }
 
+  const isWeakOrNegatedStrong = (expectation: ExpectRecord): boolean =>
+    isWeak(expectation) || (expectation.negated && STRONG_MATCHERS.has(expectation.matcher));
+
   const baseExpectations = collectExpectations(before, baseTests);
   const headExpectations = collectExpectations(after, headTests);
   const baseStrong = new Map<string, string[]>();
@@ -703,7 +710,7 @@ function analyzeTests(
       const list = baseStrong.get(slotKey) ?? [];
       list.push(expectation.matcher);
       baseStrong.set(slotKey, list);
-    } else if (isWeak(expectation)) {
+    } else if (isWeakOrNegatedStrong(expectation)) {
       const sig = `${expectation.negated ? "not." : ""}${expectation.matcher}`;
       const counts = baseWeakCounts.get(slotKey) ?? new Map<string, number>();
       counts.set(sig, (counts.get(sig) ?? 0) + 1);
@@ -717,7 +724,7 @@ function analyzeTests(
     const slotKey = `${baseKeyFor(expectation.testKey)}\u0000${expectation.actual}`;
     if (!expectation.negated && STRONG_MATCHERS.has(expectation.matcher)) {
       headStrongCounts.set(slotKey, (headStrongCounts.get(slotKey) ?? 0) + 1);
-    } else if (isWeak(expectation)) {
+    } else if (isWeakOrNegatedStrong(expectation)) {
       const list = headWeakBySlot.get(slotKey) ?? [];
       list.push(expectation);
       headWeakBySlot.set(slotKey, list);
@@ -793,7 +800,20 @@ function analyzeTests(
 
     if (record.kind === "hook" || record.kind === "global" || record.kind === "config") {
       const previous = baseTimeouts.get(record.key);
-      if (!previous || record.value <= previous.value) continue;
+      if (!previous) {
+        if (input.before.trim().length > 0) {
+          add(
+            findings,
+            "MEDIUM",
+            "timeout-increased",
+            input.path,
+            record.line,
+            `Timeout added: ${record.value}ms`
+          );
+        }
+        continue;
+      }
+      if (record.value <= previous.value) continue;
       add(
         findings,
         "MEDIUM",
@@ -840,16 +860,14 @@ function analyzeConfigTimeouts(
     if (record.kind !== "config" && record.kind !== "global") continue;
     const previous = base.get(record.key);
     if (!previous) {
-      if (record.kind === "config" && input.before.trim().length > 0) {
-        add(
-          findings,
-          "MEDIUM",
-          "timeout-increased",
-          input.path,
-          record.line,
-          `Timeout added: ${record.value}ms`
-        );
-      }
+      add(
+        findings,
+        "MEDIUM",
+        "timeout-increased",
+        input.path,
+        record.line,
+        `Timeout added: ${record.value}ms`
+      );
       continue;
     }
     if (record.value <= previous.value) continue;

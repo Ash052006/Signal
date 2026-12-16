@@ -30,9 +30,9 @@ export function mergeTests(tests: TestCaseResult[]): TestCaseResult[] {
     byId.set(id, {
       ...winner,
       id,
-      file: existing.file ?? test.file,
-      message: existing.message ?? test.message,
-      durationMs: existing.durationMs ?? test.durationMs
+      file: winner.file ?? existing.file ?? test.file,
+      message: winner.message ?? existing.message ?? test.message,
+      durationMs: winner.durationMs ?? existing.durationMs ?? test.durationMs
     });
   }
   return [...byId.values()];

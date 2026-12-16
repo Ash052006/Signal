@@ -338,7 +338,7 @@ export async function triageFailures(
 
   const reruns = options.reruns ?? DEFAULT_RERUNS;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const failingTests = options.failingTests.map((name) => name.trim());
+  const failingTests = [...new Set(options.failingTests.map((name) => name.trim()))];
 
   if (failingTests.length === 0) {
     return { ok: true, results: [], totalSeconds: 0 };

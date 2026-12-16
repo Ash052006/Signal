@@ -523,4 +523,38 @@ describe("checkTampering", () => {
     const findings = checkTampering("base-ref", "base-ref", repo);
     expect(findings.filter((f) => f.rule === "weakened-matcher")).toHaveLength(3);
   });
+
+  it("detects newly added hook/global/config timeouts and negated/soft matchers", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "signal-tampering-timeouts-negated-"));
+    tempDirs.push(repo);
+    await mkdir(join(repo, "src"), { recursive: true });
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      'test("a", () => { expect.soft(val).toBe(200); });\n',
+      "utf8"
+    );
+    await writeFile(join(repo, "jest.setup.ts"), "export {};\n", "utf8");
+    git(["init", "-q"], repo);
+    git(["config", "user.email", "signal@example.com"], repo);
+    git(["config", "user.name", "Signal Tests"], repo);
+    git(["add", "-A"], repo);
+    git(["commit", "-qm", "base"], repo);
+    git(["tag", "base-ref"], repo);
+
+    await writeFile(
+      join(repo, "src", "cart.test.ts"),
+      'vi.setTimeout(60000);\ntest("a", () => { expect.soft(val).not.toBe(999); });\n',
+      "utf8"
+    );
+    await writeFile(join(repo, "jest.setup.ts"), "jest.setTimeout(60000);\n", "utf8");
+    await writeFile(
+      join(repo, "vitest.config.ts"),
+      "export default { test: { testTimeout: 30000 } };\n",
+      "utf8"
+    );
+
+    const findings = checkTampering("base-ref", "base-ref", repo);
+    expect(findings.filter((f) => f.rule === "timeout-increased")).toHaveLength(3);
+    expect(findings.some((f) => f.rule === "weakened-matcher")).toBe(true);
+  });
 });

@@ -113,7 +113,10 @@ export function parseUnifiedDiff(diff: string): DiffFile[] {
     }
     if (raw.startsWith("--- ")) {
       const path = raw.slice(4).trim();
-      if (path !== "/dev/null" && current) current.oldPath = stripPrefix(path);
+      if (current) {
+        if (path === "/dev/null") delete current.oldPath;
+        else current.oldPath = stripPrefix(path);
+      }
       continue;
     }
     if (raw.startsWith("@@")) {

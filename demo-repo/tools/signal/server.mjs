@@ -232491,7 +232491,10 @@ function parseUnifiedDiff(diff) {
     }
     if (raw.startsWith("--- ")) {
       const path = raw.slice(4).trim();
-      if (path !== "/dev/null" && current) current.oldPath = stripPrefix(path);
+      if (current) {
+        if (path === "/dev/null") delete current.oldPath;
+        else current.oldPath = stripPrefix(path);
+      }
       continue;
     }
     if (raw.startsWith("@@")) {
@@ -232638,10 +232641,16 @@ function findCallback(call) {
   }
   return void 0;
 }
+function isExpectCall(node) {
+  if (ts.isIdentifier(node.expression) && node.expression.text === "expect") {
+    return true;
+  }
+  return ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "expect" && (node.expression.name.text === "soft" || node.expression.name.text === "poll");
+}
 function collectExpectCalls(sourceFile, root) {
   const calls = [];
   walk(root, (node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "expect") {
+    if (ts.isCallExpression(node) && isExpectCall(node)) {
       calls.push(node);
     }
   });
@@ -232724,7 +232733,7 @@ function matcherInfo(call) {
     if (current.name.text === "not") negated = !negated;
     current = current.expression;
   }
-  if (ts.isCallExpression(current) && ts.isIdentifier(current.expression) && current.expression.text === "expect") {
+  if (ts.isCallExpression(current) && isExpectCall(current)) {
     return { matcher: callee.name.text, expectCall: current, negated };
   }
   return void 0;
@@ -233013,6 +233022,7 @@ function analyzeTests(before, after, input, findings) {
       );
     }
   }
+  const isWeakOrNegatedStrong = (expectation) => isWeak(expectation) || expectation.negated && STRONG_MATCHERS.has(expectation.matcher);
   const baseExpectations = collectExpectations(before, baseTests);
   const headExpectations = collectExpectations(after, headTests);
   const baseStrong = /* @__PURE__ */ new Map();
@@ -233023,7 +233033,7 @@ function analyzeTests(before, after, input, findings) {
       const list2 = baseStrong.get(slotKey) ?? [];
       list2.push(expectation.matcher);
       baseStrong.set(slotKey, list2);
-    } else if (isWeak(expectation)) {
+    } else if (isWeakOrNegatedStrong(expectation)) {
       const sig = `${expectation.negated ? "not." : ""}${expectation.matcher}`;
       const counts = baseWeakCounts.get(slotKey) ?? /* @__PURE__ */ new Map();
       counts.set(sig, (counts.get(sig) ?? 0) + 1);
@@ -233036,7 +233046,7 @@ function analyzeTests(before, after, input, findings) {
     const slotKey = `${baseKeyFor(expectation.testKey)}\0${expectation.actual}`;
     if (!expectation.negated && STRONG_MATCHERS.has(expectation.matcher)) {
       headStrongCounts.set(slotKey, (headStrongCounts.get(slotKey) ?? 0) + 1);
-    } else if (isWeak(expectation)) {
+    } else if (isWeakOrNegatedStrong(expectation)) {
       const list2 = headWeakBySlot.get(slotKey) ?? [];
       list2.push(expectation);
       headWeakBySlot.set(slotKey, list2);
@@ -233107,7 +233117,20 @@ function analyzeTests(before, after, input, findings) {
     }
     if (record2.kind === "hook" || record2.kind === "global" || record2.kind === "config") {
       const previous = baseTimeouts.get(record2.key);
-      if (!previous || record2.value <= previous.value) continue;
+      if (!previous) {
+        if (input.before.trim().length > 0) {
+          add(
+            findings,
+            "MEDIUM",
+            "timeout-increased",
+            input.path,
+            record2.line,
+            `Timeout added: ${record2.value}ms`
+          );
+        }
+        continue;
+      }
+      if (record2.value <= previous.value) continue;
       add(
         findings,
         "MEDIUM",
@@ -233142,16 +233165,14 @@ function analyzeConfigTimeouts(before, after, input, findings) {
     if (record2.kind !== "config" && record2.kind !== "global") continue;
     const previous = base.get(record2.key);
     if (!previous) {
-      if (record2.kind === "config" && input.before.trim().length > 0) {
-        add(
-          findings,
-          "MEDIUM",
-          "timeout-increased",
-          input.path,
-          record2.line,
-          `Timeout added: ${record2.value}ms`
-        );
-      }
+      add(
+        findings,
+        "MEDIUM",
+        "timeout-increased",
+        input.path,
+        record2.line,
+        `Timeout added: ${record2.value}ms`
+      );
       continue;
     }
     if (record2.value <= previous.value) continue;
@@ -234161,7 +234182,7 @@ async function triageFailures(options, deps) {
   }
   const reruns = options.reruns ?? DEFAULT_RERUNS;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS2;
-  const failingTests = options.failingTests.map((name) => name.trim());
+  const failingTests = [...new Set(options.failingTests.map((name) => name.trim()))];
   if (failingTests.length === 0) {
     return { ok: true, results: [], totalSeconds: 0 };
   }
@@ -234423,7 +234444,7 @@ async function writeJson(path, value) {
 }
 async function readQuarantine(cwd) {
   const file = await readJson(quarantinePath(cwd), { version: 1, entries: [] });
-  if (!Array.isArray(file.entries)) {
+  if (!file || typeof file !== "object" || !Array.isArray(file.entries)) {
     throw new Error(`Invalid quarantine file at ${quarantinePath(cwd)}: missing entries array.`);
   }
   return file.entries;
@@ -234456,7 +234477,7 @@ async function writeQuarantine(results, options) {
 }
 async function readHistory(cwd) {
   const file = await readJson(historyPath(cwd), { version: 1, runs: [] });
-  if (!Array.isArray(file.runs)) {
+  if (!file || typeof file !== "object" || !Array.isArray(file.runs)) {
     throw new Error(`Invalid history file at ${historyPath(cwd)}: missing runs array.`);
   }
   return file;

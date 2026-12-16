@@ -30,16 +30,177 @@ function readAtRef(repo: string, ref: string, path: string): string {
 }
 
 function testTitleAtLine(source: string, targetLine: number): string | undefined {
-  const lines = source.split(/\r?\n/);
-  let current: string | undefined;
-  const limit = Math.min(targetLine, lines.length);
-  for (let index = 0; index < limit; index += 1) {
-    const match = /^\s*(?:test|it|xit|xtest|fit|ftest)(?:\.\w+)?\s*\(\s*(["'`])(.+?)\1/.exec(
-      lines[index] ?? ""
-    );
-    if (match?.[2]) current = match[2];
+  if (targetLine < 1 || source.length === 0) return undefined;
+
+  const isIdentStart = (ch: string): boolean => /[A-Za-z_$]/.test(ch);
+  const isIdentPart = (ch: string): boolean => /[A-Za-z0-9_$]/.test(ch);
+  const skipWsAndComments = (pos: number): { pos: number; line: number } => {
+    let i = pos;
+    let ln = line;
+    while (i < source.length) {
+      const ch = source[i] ?? "";
+      if (ch === "\n") {
+        ln += 1;
+        i += 1;
+      } else if (/\s/.test(ch)) {
+        i += 1;
+      } else if (ch === "/" && source[i + 1] === "/") {
+        i += 2;
+        while (i < source.length && source[i] !== "\n") i += 1;
+      } else if (ch === "/" && source[i + 1] === "*") {
+        i += 2;
+        while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+          if (source[i] === "\n") ln += 1;
+          i += 1;
+        }
+        i += 2;
+      } else {
+        break;
+      }
+    }
+    return { pos: i, line: ln };
+  };
+
+  const readStringLiteral = (
+    pos: number
+  ): { value?: string; next: number; lines: number } | undefined => {
+    const quote = source[pos];
+    if (quote !== '"' && quote !== "'" && quote !== "`") return undefined;
+    let i = pos + 1;
+    let value = "";
+    let lines = 0;
+    let hasInterpolation = false;
+    let braceDepth = 0;
+    while (i < source.length) {
+      const ch = source[i] ?? "";
+      if (ch === "\\" && braceDepth === 0) {
+        value += source[i + 1] ?? "";
+        if (source[i + 1] === "\n") lines += 1;
+        i += 2;
+        continue;
+      }
+      if (quote === "`" && braceDepth === 0 && ch === "$" && source[i + 1] === "{") {
+        hasInterpolation = true;
+        braceDepth = 1;
+        i += 2;
+        continue;
+      }
+      if (braceDepth > 0) {
+        if (ch === "{") braceDepth += 1;
+        else if (ch === "}") braceDepth -= 1;
+        else if (ch === "\n") lines += 1;
+        i += 1;
+        continue;
+      }
+      if (ch === quote) {
+        return { ...(hasInterpolation ? {} : { value }), next: i + 1, lines };
+      }
+      if (ch === "\n") lines += 1;
+      value += ch;
+      i += 1;
+    }
+    return { next: i, lines };
+  };
+
+  const TEST_NAMES = new Set(["test", "it", "xit", "xtest", "fit", "ftest"]);
+  const stack: Array<{ title?: string; startLine: number }> = [];
+  let line = 1;
+  let i = 0;
+  let pendingTest = false;
+
+  while (i < source.length) {
+    const ch = source[i] ?? "";
+    if (ch === "\n") {
+      line += 1;
+      i += 1;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "/") {
+      i += 2;
+      while (i < source.length && source[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+        if (source[i] === "\n") line += 1;
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const lit = readStringLiteral(i);
+      if (lit) {
+        line += lit.lines;
+        i = lit.next;
+      } else {
+        i += 1;
+      }
+      pendingTest = false;
+      continue;
+    }
+    if (isIdentStart(ch)) {
+      let end = i + 1;
+      while (end < source.length && isIdentPart(source[end] ?? "")) end += 1;
+      const ident = source.slice(i, end);
+      const prev = source[i - 1] ?? "";
+      if (prev !== "." && TEST_NAMES.has(ident)) {
+        let cursor = skipWsAndComments(end);
+        while (source[cursor.pos] === ".") {
+          cursor = skipWsAndComments(cursor.pos + 1);
+          while (cursor.pos < source.length && isIdentPart(source[cursor.pos] ?? "")) {
+            cursor.pos += 1;
+          }
+          cursor = skipWsAndComments(cursor.pos);
+        }
+        if (source[cursor.pos] === "(") {
+          pendingTest = true;
+          line = cursor.line;
+          i = cursor.pos;
+          continue;
+        }
+      }
+      pendingTest = false;
+      i = end;
+      continue;
+    }
+    if (ch === "(") {
+      let title: string | undefined;
+      const startLine = line;
+      if (pendingTest) {
+        const afterParen = skipWsAndComments(i + 1);
+        const lit = readStringLiteral(afterParen.pos);
+        if (lit) title = lit.value;
+      }
+      stack.push({ ...(title !== undefined ? { title } : {}), startLine });
+      pendingTest = false;
+      i += 1;
+      continue;
+    }
+    if (ch === ")") {
+      const top = stack.pop();
+      if (top?.title && targetLine >= top.startLine && targetLine <= line) {
+        return top.title;
+      }
+      // Handle curried factory calls like test.skipIf(cond)("title", fn)
+      if (top && !top.title && source[i + 1] === "(") {
+        pendingTest = true;
+      } else {
+        pendingTest = false;
+      }
+      i += 1;
+      continue;
+    }
+    pendingTest = false;
+    i += 1;
   }
-  return current;
+
+  return undefined;
 }
 
 function countFlakyWronglyFixed(

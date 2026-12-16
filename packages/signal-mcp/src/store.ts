@@ -105,11 +105,11 @@ async function writeJson(path: string, value: unknown): Promise<void> {
 }
 
 export async function readQuarantine(cwd: string): Promise<QuarantineEntry[]> {
-  const file = await readJson<QuarantineFile>(quarantinePath(cwd), { version: 1, entries: [] });
-  if (!Array.isArray(file.entries)) {
+  const file = await readJson<unknown>(quarantinePath(cwd), { version: 1, entries: [] });
+  if (!file || typeof file !== "object" || !Array.isArray((file as QuarantineFile).entries)) {
     throw new Error(`Invalid quarantine file at ${quarantinePath(cwd)}: missing entries array.`);
   }
-  return file.entries;
+  return (file as QuarantineFile).entries;
 }
 
 export interface QuarantineWriteResult {
@@ -152,11 +152,11 @@ export async function writeQuarantine(
 }
 
 export async function readHistory(cwd: string): Promise<HistoryFile> {
-  const file = await readJson<HistoryFile>(historyPath(cwd), { version: 1, runs: [] });
-  if (!Array.isArray(file.runs)) {
+  const file = await readJson<unknown>(historyPath(cwd), { version: 1, runs: [] });
+  if (!file || typeof file !== "object" || !Array.isArray((file as HistoryFile).runs)) {
     throw new Error(`Invalid history file at ${historyPath(cwd)}: missing runs array.`);
   }
-  return file;
+  return file as HistoryFile;
 }
 
 export interface HistoryWriteResult {

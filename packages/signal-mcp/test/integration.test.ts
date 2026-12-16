@@ -330,4 +330,38 @@ describe("signal MCP server over stdio", () => {
     ) as { entries: unknown[] };
     expect(file.entries).toEqual([]);
   });
+
+  it("returns structured errors when .signal JSON files contain null", async () => {
+    const nullDir = await tempDir("signal-stdio-null-");
+    await mkdir(join(nullDir, ".signal"), { recursive: true });
+    await writeFile(join(nullDir, ".signal", "history.json"), "null\n", "utf8");
+    await writeFile(join(nullDir, ".signal", "quarantine.json"), "null\n", "utf8");
+
+    const hist = await client.callTool({
+      name: "signal_history",
+      arguments: { cwd: nullDir }
+    });
+    expect(hist.isError).toBe(true);
+    expect(record(record(hist.structuredContent).error)).toMatchObject({ code: "HISTORY_ERROR" });
+
+    const quar = await client.callTool({
+      name: "signal_quarantine",
+      arguments: {
+        cwd: nullDir,
+        results: [
+          {
+            name: "x",
+            class: "FLAKY",
+            rIso: 0.5,
+            rSuite: 0.5,
+            runs: { iso: 2, suite: 2, total: 4 },
+            errorSignatures: [],
+            totalSeconds: 1
+          }
+        ]
+      }
+    });
+    expect(quar.isError).toBe(true);
+    expect(record(record(quar.structuredContent).error)).toMatchObject({ code: "QUARANTINE_ERROR" });
+  });
 });

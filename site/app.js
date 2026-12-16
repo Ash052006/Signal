@@ -28,7 +28,8 @@ function duration(ms) {
 }
 
 function pct(value) {
-  return `${(Number(value) * 100).toFixed(1)}%`;
+  const num = Number(value);
+  return Number.isFinite(num) ? `${(num * 100).toFixed(1)}%` : "—";
 }
 
 async function fetchJson(path) {
@@ -294,7 +295,8 @@ function renderChart(data) {
       const label = `<text class="chart-axis" x="${groupX + groupWidth / 2}" y="${height - 18}" text-anchor="middle">N=${run.reruns}</text>`;
       const rects = series
         .map((item, seriesIndex) => {
-          const value = Number(run[item.key]);
+          const raw = Number(run[item.key]);
+          const value = Number.isFinite(raw) ? raw : 0;
           const barHeight = Math.max(0, value * plotHeight);
           const x = startX + seriesIndex * barWidth;
           const y = margin.top + plotHeight - barHeight;
